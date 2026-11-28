@@ -96,7 +96,7 @@ class FloatingHeroDecor extends StatelessWidget {
                   child: Transform.rotate(
                     angle: mainRotate,
                     child: Image.asset(
-                      'assets/images/talent_match_3d_chains.png',
+                      'assets/images/talent_match_3d_chains.webp',
                       width: 150,
                       height: 150,
                       fit: BoxFit.contain,

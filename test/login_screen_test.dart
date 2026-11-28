@@ -54,6 +54,7 @@ void main() {
     expect(find.text('Iniciar sesión'), findsOneWidget);
     expect(find.text('Correo electrónico'), findsOneWidget);
     expect(find.text('Contraseña'), findsOneWidget);
+    expect(find.text('Recordarme'), findsOneWidget);
     expect(find.text('¿Olvidaste tu contraseña?'), findsOneWidget);
     expect(find.text('Entrar'), findsOneWidget);
     expect(find.text('o continúa con'), findsOneWidget);
@@ -100,6 +101,7 @@ void main() {
     expect(find.text('Sign In'), findsNWidgets(2)); // Card title and button label
     expect(find.text('Email address'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Remember me'), findsOneWidget);
     expect(find.text('Forgot your password?'), findsOneWidget);
     expect(find.text('or continue with'), findsOneWidget);
     expect(find.text("Don't have an account? "), findsOneWidget);
@@ -113,4 +115,25 @@ void main() {
     expect(find.text('Iniciar sesión'), findsOneWidget);
     expect(find.text('Entrar'), findsOneWidget);
   });
+  testWidgets('limita el ancho en escritorio y etiqueta la contraseña', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(createTestWidget());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(find.byType(TextFormField).first).width, lessThanOrEqualTo(500));
+    expect(find.byTooltip('Mostrar contraseña'), findsOneWidget);
+  });
+
+  testWidgets('permite llegar al botón con texto al 200 % en móvil', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(createTestWidget());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.text('Entrar'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+  });
+
 }

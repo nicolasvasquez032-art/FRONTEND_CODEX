@@ -23,7 +23,7 @@ class BrandLogo extends StatelessWidget {
         ),
         padding: EdgeInsets.all(size * 0.10),
         child: Image.asset(
-          'assets/images/logo.png',
+          'assets/images/logo.webp',
           fit: BoxFit.contain,
         ),
       );

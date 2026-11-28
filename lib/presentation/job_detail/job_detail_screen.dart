@@ -167,7 +167,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      isEs ? 'Empresa Confidencial' : 'Confidential Company',
+                                      vacante.empresaDisplayLocalized(isEs),
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 15,

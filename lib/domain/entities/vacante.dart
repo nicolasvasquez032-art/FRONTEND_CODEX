@@ -8,6 +8,7 @@ enum VacanteEstado { activa, pausada, cerrada, bloqueada }
 class Vacante {
   final String id;
   final String empresaId;
+  final String? empresaNombre;
   final String titulo;
   final String descripcion;
   final List<String> requisitos;
@@ -25,6 +26,7 @@ class Vacante {
   const Vacante({
     required this.id,
     required this.empresaId,
+    this.empresaNombre,
     required this.titulo,
     required this.descripcion,
     required this.requisitos,
@@ -44,6 +46,9 @@ class Vacante {
   /// En español: $ 4.500 – $ 7.000 COP
   /// En inglés:  $4,500 – $7,000 USD
   String salarioDisplayLocalized(bool isSpanish) {
+    if (salarioMin == null && salarioMax == null) {
+      return isSpanish ? 'Salario no publicado' : 'Salary not listed';
+    }
     return FormatHelper.formatSalaryRange(
       min: salarioMin,
       max: salarioMax,
@@ -84,9 +89,16 @@ class Vacante {
   String ubicacionLocalized(bool isSpanish) =>
       JobTranslationHelper.translateLocation(ubicacion, isSpanish);
 
+  String empresaDisplayLocalized(bool isSpanish) {
+    final trimmed = empresaNombre?.trim() ?? '';
+    if (trimmed.isNotEmpty) return trimmed;
+    return isSpanish ? 'Empresa Confidencial' : 'Confidential Company';
+  }
+
   Vacante copyWith({
     String? id,
     String? empresaId,
+    String? empresaNombre,
     String? titulo,
     String? descripcion,
     List<String>? requisitos,
@@ -104,6 +116,7 @@ class Vacante {
     return Vacante(
       id: id ?? this.id,
       empresaId: empresaId ?? this.empresaId,
+      empresaNombre: empresaNombre ?? this.empresaNombre,
       titulo: titulo ?? this.titulo,
       descripcion: descripcion ?? this.descripcion,
       requisitos: requisitos ?? this.requisitos,

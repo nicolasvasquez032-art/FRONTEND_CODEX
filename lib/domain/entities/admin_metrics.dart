@@ -15,6 +15,8 @@ class SectorDemanda {
   }
 }
 
+enum AdminMetricSection { sectors, hiringTime, effectiveness }
+
 class AdminMetrics {
   final int totalCandidatos;
   final int totalVacantesActivas;
@@ -22,6 +24,7 @@ class AdminMetrics {
   final double? tiempoPromedioDias;
   final double? efectividadPorcentaje;
   final List<SectorDemanda> sectoresDemanda;
+  final Set<AdminMetricSection> unavailable;
 
   const AdminMetrics({
     required this.totalCandidatos,
@@ -30,6 +33,7 @@ class AdminMetrics {
     this.tiempoPromedioDias,
     this.efectividadPorcentaje,
     this.sectoresDemanda = const [],
+    this.unavailable = const {},
   });
 
   AdminMetrics copyWith({
@@ -39,6 +43,7 @@ class AdminMetrics {
     double? tiempoPromedioDias,
     double? efectividadPorcentaje,
     List<SectorDemanda>? sectoresDemanda,
+    Set<AdminMetricSection>? unavailable,
   }) {
     return AdminMetrics(
       totalCandidatos: totalCandidatos ?? this.totalCandidatos,
@@ -47,6 +52,7 @@ class AdminMetrics {
       tiempoPromedioDias: tiempoPromedioDias ?? this.tiempoPromedioDias,
       efectividadPorcentaje: efectividadPorcentaje ?? this.efectividadPorcentaje,
       sectoresDemanda: sectoresDemanda ?? this.sectoresDemanda,
+      unavailable: unavailable ?? this.unavailable,
     );
   }
 }

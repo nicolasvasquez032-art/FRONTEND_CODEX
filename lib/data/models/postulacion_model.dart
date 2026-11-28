@@ -26,6 +26,7 @@ class PostulacionModel {
   final List<String>? vacanteRequisitos;
   final String? candidatoCvUrl;
   final String? candidatoCvText;
+  final String? candidatoAboutMe;
 
   const PostulacionModel({
     required this.id,
@@ -52,6 +53,7 @@ class PostulacionModel {
     this.vacanteRequisitos,
     this.candidatoCvUrl,
     this.candidatoCvText,
+    this.candidatoAboutMe,
   });
 
   factory PostulacionModel.fromJson(Map<String, dynamic> json) =>
@@ -84,6 +86,7 @@ class PostulacionModel {
             .toList(),
         candidatoCvUrl: json['candidato_cv_url'] as String?,
         candidatoCvText: json['candidato_cv_text'] as String?,
+        candidatoAboutMe: json['candidato_about_me'] as String?,
       );
 
   factory PostulacionModel.fromEntity(Postulacion p) => PostulacionModel(
@@ -111,6 +114,7 @@ class PostulacionModel {
         vacanteRequisitos: p.vacanteRequisitos,
         candidatoCvUrl: p.candidatoCvUrl,
         candidatoCvText: p.candidatoCvText,
+        candidatoAboutMe: p.candidatoAboutMe,
       );
 
   Map<String, dynamic> toJson() => {
@@ -138,6 +142,7 @@ class PostulacionModel {
         'vacante_requisitos': vacanteRequisitos,
         'candidato_cv_url': candidatoCvUrl,
         'candidato_cv_text': candidatoCvText,
+        'candidato_about_me': candidatoAboutMe,
       };
 
   /// Convierte el DTO a la entidad de dominio.
@@ -166,6 +171,7 @@ class PostulacionModel {
         vacanteRequisitos: vacanteRequisitos,
         candidatoCvUrl: candidatoCvUrl,
         candidatoCvText: candidatoCvText,
+        candidatoAboutMe: candidatoAboutMe,
       );
 
   static PostulacionEstado _parseEstado(String s) {

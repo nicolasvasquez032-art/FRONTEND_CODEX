@@ -35,6 +35,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   String _companyPlan = 'Plan Gratuito';
   String _companyLogo = '';
   int _companyColorIndex = 0;
+  List<Map<String, dynamic>> _teamMembers = [];
 
   final List<Color> _brandColors = const [
     Color(0xFF2563EB), // Azul Royal
@@ -78,6 +79,47 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
         _companyColorIndex = prefs.getInt('company_color_$uid') ?? 0;
       });
     }
+
+    if (session == null || uid.isEmpty) return;
+
+    try {
+      final client = ApiClient(SecureStorage());
+      final remote = await client.get('/auth/empresa/perfil', auth: true);
+      final remoteName = remote['nombre']?.toString().trim() ?? '';
+      final remoteSector = remote['sector']?.toString().trim() ?? '';
+      final remoteLocation = remote['ubicacion']?.toString().trim() ?? '';
+      final remoteColor = (remote['color_index'] as num?)?.toInt();
+      final rawMembers = remote['team_members'];
+      final members = rawMembers is List
+          ? rawMembers.whereType<Map<String, dynamic>>().map((m) => Map<String, dynamic>.from(m)).toList()
+          : <Map<String, dynamic>>[];
+
+      if (remoteName.isNotEmpty) {
+        await prefs.setString('company_name_$uid', remoteName);
+        await prefs.setString('company_name_active', remoteName);
+      }
+      if (remoteSector.isNotEmpty) {
+        await prefs.setString('company_sector_$uid', remoteSector);
+      }
+      if (remoteLocation.isNotEmpty) {
+        await prefs.setString('company_location_$uid', remoteLocation);
+      }
+      if (remoteColor != null) {
+        await prefs.setInt('company_color_$uid', remoteColor);
+      }
+
+      if (mounted) {
+        setState(() {
+          if (remoteName.isNotEmpty) _companyName = remoteName;
+          if (remoteSector.isNotEmpty) _companySector = remoteSector;
+          if (remoteLocation.isNotEmpty) _companyLocation = remoteLocation;
+          if (remoteColor != null) _companyColorIndex = remoteColor;
+          _teamMembers = members;
+        });
+      }
+    } catch (_) {
+      // Mantiene caché local si no hay conexión o sesión temporal.
+    }
   }
 
   @override
@@ -88,16 +130,14 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
     final isEs = localeProvider.isSpanish;
     final vacantesProv = context.watch<VacantesProvider>();
 
-    final misVacantes = vacantesProv.vacantes
-        .where((v) => v.empresaId == auth.session?.userId)
-        .toList();
+    final summary = vacantesProv.companySummary;
+    final totalVacantes = summary?.total ?? 0;
+    final activas = summary?.active ?? 0;
+    final totalPostulaciones = summary?.totalApplications ?? 0;
 
-    final activas = misVacantes.where((v) => v.estado == VacanteEstado.activa).length;
-    final totalPostulaciones = misVacantes.fold<int>(0, (sum, v) => sum + v.totalPostulaciones);
-
-    final double pctVacantes = misVacantes.isEmpty ? 0.0 : 1.0;
-    final double pctPostulados = totalPostulaciones == 0 ? 0.0 : (totalPostulaciones >= 10 ? 1.0 : totalPostulaciones / 10.0);
-    final double pctActivas = misVacantes.isEmpty ? 0.0 : (activas / misVacantes.length);
+    final double pctVacantes = totalVacantes == 0 ? 0.0 : 1.0;
+    final double pctPostulados = (totalPostulaciones / 10).clamp(0.0, 1.0);
+    final double pctActivas = totalVacantes == 0 ? 0.0 : activas / totalVacantes;
 
     final brandColor = _companyColorIndex < _brandColors.length
         ? _brandColors[_companyColorIndex]
@@ -422,13 +462,13 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              misVacantes.isEmpty
+                                              totalVacantes == 0
                                                   ? (isEs ? 'Sin vacantes publicadas aún' : 'No vacancies published yet')
                                                   : (isEs ? '$activas vacantes activas en curso' : '$activas active listings running'),
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,
-                                                color: misVacantes.isEmpty ? kMuted : const Color(0xFF10B981),
+                                                color: totalVacantes == 0 ? kMuted : const Color(0xFF10B981),
                                               ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -454,9 +494,9 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                                       children: [
-                                        _buildDonutChart(isEs ? 'Vacantes' : 'Jobs', '${misVacantes.length}', pctVacantes, kBlue, 600),
-                                        _buildDonutChart(isEs ? 'Postulados' : 'Applicants', '$totalPostulaciones', pctPostulados, const Color(0xFF10B981), 700),
-                                        _buildDonutChart(isEs ? 'Activas' : 'Active', '$activas', pctActivas, Colors.orangeAccent, 800),
+                                        _buildDonutChart(isEs ? 'Vacantes' : 'Jobs', summary?.total.toString() ?? '—', pctVacantes, kBlue, 600),
+                                        _buildDonutChart(isEs ? 'Postulados' : 'Applicants', summary?.totalApplications.toString() ?? '—', pctPostulados, const Color(0xFF10B981), 700),
+                                        _buildDonutChart(isEs ? 'Activas' : 'Active', summary?.active.toString() ?? '—', pctActivas, Colors.orangeAccent, 800),
                                       ],
                                     ),
                                   ),
@@ -500,7 +540,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                   'icon': Icons.bar_chart,
                   'title': isEs ? 'Reportes y Exportación' : 'Reports & Export',
                   'isPremium': false,
-                  'onTap': () => _showReportsModal(context, isEs, misVacantes, totalPostulaciones),
+                  'onTap': () => _showReportsModal(context, isEs),
                 },
                 {
                   'icon': Icons.payment,
@@ -836,7 +876,36 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                             return;
                           }
                           final auth = context.read<AuthProvider>();
+                          final vacantesProv = context.read<VacantesProvider>();
                           final uid = auth.session?.userId ?? auth.session?.email ?? '';
+
+                          try {
+                            final client = ApiClient(SecureStorage());
+                            await client.patch(
+                              '/auth/empresa/perfil',
+                              {
+                                'nombre': newName,
+                                'sector': selectedSector,
+                                'ubicacion': selectedLocation,
+                                'color_index': selectedColorIndex,
+                              },
+                            );
+                          } on ApiException catch (e) {
+                            if (modalCtx.mounted) {
+                              AppToast.show(modalCtx, message: e.message, type: ToastType.error);
+                            }
+                            return;
+                          } catch (_) {
+                            if (modalCtx.mounted) {
+                              AppToast.show(
+                                modalCtx,
+                                message: isEs ? 'Error al guardar en el servidor' : 'Error saving profile to server',
+                                type: ToastType.error,
+                              );
+                            }
+                            return;
+                          }
+
                           final prefs = await SharedPreferences.getInstance();
                           await prefs.setString('company_name_$uid', newName);
                           await prefs.setString('company_name_active', newName);
@@ -844,14 +913,6 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                           await prefs.setString('company_location_$uid', selectedLocation);
                           await prefs.setString('company_logo_$uid', logoCtrl.text.trim());
                           await prefs.setInt('company_color_$uid', selectedColorIndex);
-
-                          try {
-                            final client = ApiClient(SecureStorage());
-                            await client.patch(
-                              '/auth/empresa/perfil',
-                              {'nombre': newName},
-                            );
-                          } catch (_) {}
 
                           if (!mounted) return;
                           setState(() {
@@ -861,6 +922,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                             _companyLogo = logoCtrl.text.trim();
                             _companyColorIndex = selectedColorIndex;
                           });
+                          vacantesProv.loadCompanyJobs();
                           if (modalCtx.mounted) {
                             Navigator.pop(modalCtx);
                           }
@@ -878,10 +940,22 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
     );
   }
 
-  void _showReportsModal(BuildContext context, bool isEs, List<Vacante> misVacantes, int totalPostulaciones) {
+  Future<void> _showReportsModal(BuildContext context, bool isEs) async {
+    final List<Vacante> misVacantes;
+    try {
+      misVacantes = await context.read<VacantesProvider>().loadCompanyReport();
+    } catch (_) {
+      if (context.mounted) {
+        AppToast.error(context, isEs ? 'No se pudo cargar el reporte.' : 'Could not load the report.');
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final totalPostulaciones = misVacantes.fold<int>(0, (sum, job) => sum + job.totalPostulaciones);
     final activas = misVacantes.where((v) => v.estado == VacanteEstado.activa).length;
     final pausadas = misVacantes.where((v) => v.estado == VacanteEstado.pausada).length;
     final cerradas = misVacantes.where((v) => v.estado == VacanteEstado.cerrada).length;
+    final bloqueadas = misVacantes.where((v) => v.estado == VacanteEstado.bloqueada).length;
 
     showModalBottomSheet(
       context: context,
@@ -952,7 +1026,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: _buildMetricTile(isEs ? 'Pausadas/Cerradas' : 'Paused/Closed', '${pausadas + cerradas}', Icons.pause_circle_outline, Colors.grey),
+                          child: _buildMetricTile(isEs ? 'Inactivas' : 'Inactive', '${pausadas + cerradas + bloqueadas}', Icons.pause_circle_outline, Colors.grey),
                         ),
                       ],
                     ),
@@ -1054,6 +1128,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
   void _showTeamModal(BuildContext context, bool isEs, String? ownerEmail) {
     final inviteCtrl = TextEditingController();
     String selectedRole = 'Reclutador';
+    bool isSubmitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -1063,7 +1138,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
             return Container(
-              height: MediaQuery.of(context).size.height * 0.7,
+              height: MediaQuery.of(context).size.height * 0.78,
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -1103,7 +1178,7 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                       padding: const EdgeInsets.all(24),
                       children: [
                         Text(
-                          isEs ? 'Miembros Activos' : 'Active Members',
+                          isEs ? 'Miembros del Equipo (${1 + _teamMembers.length})' : 'Team Members (${1 + _teamMembers.length})',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kNavy),
                         ),
                         const SizedBox(height: 10),
@@ -1127,9 +1202,64 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                             ),
                           ),
                         ),
+                        ..._teamMembers.map((member) {
+                          final memberId = member['id']?.toString() ?? '';
+                          final memberEmail = member['email']?.toString() ?? '';
+                          final memberRole = member['role']?.toString() ?? 'Reclutador';
+                          final memberStatus = member['status']?.toString() ?? 'invitado';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor: kNavy.withValues(alpha: 0.08),
+                              child: Text(
+                                memberEmail.isNotEmpty ? memberEmail[0].toUpperCase() : 'M',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: kNavy),
+                              ),
+                            ),
+                            title: Text(memberEmail, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: kNavy)),
+                            subtitle: Text(
+                              '$memberRole · ${memberStatus.toUpperCase()}',
+                              style: const TextStyle(fontSize: 11, color: kMuted),
+                            ),
+                            trailing: IconButton(
+                              tooltip: isEs ? 'Remover miembro' : 'Remove member',
+                              icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                              onPressed: memberId.isEmpty
+                                  ? null
+                                  : () async {
+                                      try {
+                                        final client = ApiClient(SecureStorage());
+                                        await client.delete('/auth/empresa/equipo/$memberId', auth: true);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _teamMembers = _teamMembers.where((m) => m['id']?.toString() != memberId).toList();
+                                        });
+                                        if (modalCtx.mounted) setModalState(() {});
+                                        AppToast.show(
+                                          this.context,
+                                          message: isEs ? 'Miembro eliminado del equipo' : 'Member removed from team',
+                                          type: ToastType.info,
+                                        );
+                                      } on ApiException catch (e) {
+                                        if (modalCtx.mounted) {
+                                          AppToast.show(modalCtx, message: e.message, type: ToastType.error);
+                                        }
+                                      } catch (_) {
+                                        if (modalCtx.mounted) {
+                                          AppToast.show(
+                                            modalCtx,
+                                            message: isEs ? 'Error al remover miembro' : 'Failed to remove member',
+                                            type: ToastType.error,
+                                          );
+                                        }
+                                      }
+                                    },
+                            ),
+                          );
+                        }),
                         const Divider(height: 24),
                         Text(
-                          isEs ? 'Invitar Nuevo Reclutador' : 'Invite Recruiter / Teammate',
+                          isEs ? 'Agregar Reclutador o Colaborador' : 'Add Recruiter / Collaborator',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kNavy),
                         ),
                         const SizedBox(height: 8),
@@ -1168,9 +1298,15 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                           width: double.infinity,
                           height: 46,
                           child: ElevatedButton.icon(
-                            icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                            icon: isSubmitting
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 18),
                             label: Text(
-                              isEs ? 'Enviar Invitación' : 'Send Invitation',
+                              isEs ? 'Agregar al Equipo' : 'Add to Team',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white),
                             ),
                             style: ElevatedButton.styleFrom(
@@ -1178,21 +1314,53 @@ class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               elevation: 0,
                             ),
-                            onPressed: () {
-                              final email = inviteCtrl.text.trim();
-                              if (email.isEmpty || !email.contains('@')) {
-                                AppToast.show(context, message: isEs ? 'Ingresa un correo electrónico válido' : 'Please enter a valid email', type: ToastType.error);
-                                return;
-                              }
-                              Navigator.pop(ctx);
-                              AppToast.show(
-                                context,
-                                message: isEs
-                                    ? 'Invitación enviada a $email con permisos de $selectedRole'
-                                    : 'Invitation sent to $email with $selectedRole permissions',
-                                type: ToastType.success,
-                              );
-                            },
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final email = inviteCtrl.text.trim();
+                                    if (email.isEmpty || !email.contains('@')) {
+                                      AppToast.show(modalCtx, message: isEs ? 'Ingresa un correo electrónico válido' : 'Please enter a valid email', type: ToastType.error);
+                                      return;
+                                    }
+                                    setModalState(() => isSubmitting = true);
+                                    try {
+                                      final client = ApiClient(SecureStorage());
+                                      final created = await client.post(
+                                        '/auth/empresa/equipo',
+                                        {'email': email, 'role': selectedRole},
+                                        auth: true,
+                                      );
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _teamMembers = [..._teamMembers, created];
+                                      });
+                                      inviteCtrl.clear();
+                                      if (modalCtx.mounted) {
+                                        setModalState(() => isSubmitting = false);
+                                      }
+                                      AppToast.show(
+                                        this.context,
+                                        message: isEs
+                                            ? '$email agregado al equipo ($selectedRole)'
+                                            : '$email added to team ($selectedRole)',
+                                        type: ToastType.success,
+                                      );
+                                    } on ApiException catch (e) {
+                                      if (modalCtx.mounted) {
+                                        setModalState(() => isSubmitting = false);
+                                        AppToast.show(modalCtx, message: e.message, type: ToastType.error);
+                                      }
+                                    } catch (_) {
+                                      if (modalCtx.mounted) {
+                                        setModalState(() => isSubmitting = false);
+                                        AppToast.show(
+                                          modalCtx,
+                                          message: isEs ? 'Error al guardar miembro' : 'Error saving team member',
+                                          type: ToastType.error,
+                                        );
+                                      }
+                                    }
+                                  },
                           ),
                         ),
                       ],

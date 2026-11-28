@@ -229,7 +229,10 @@ class _PostulacionCard extends StatelessWidget {
             ? JobTranslationHelper.translateTitle(postulacion.vacanteTitulo!, isSpanish)
             : (isSpanish ? 'Empresas de tecnología y startups' : 'Tech & Startups Software Engineer'));
 
-    final String empresa = postulacion.empresaNombre ?? 'Empresa Confidencial';
+    final String empresa = (postulacion.empresaNombre != null &&
+            postulacion.empresaNombre!.trim().isNotEmpty)
+        ? postulacion.empresaNombre!.trim()
+        : vacante.empresaDisplayLocalized(isSpanish);
     final String ubicacion = postulacion.vacanteUbicacion ?? vacante.ubicacionLocalized(isSpanish);
 
     return InkWell(

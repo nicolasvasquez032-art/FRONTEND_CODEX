@@ -99,6 +99,7 @@ class _CandidatosVacanteScreenState extends State<CandidatosVacanteScreen> {
           'phone': p.candidatoPhone,
           'candidato_cv_url': p.candidatoCvUrl,
           'candidato_cv_text': p.candidatoCvText,
+          'about_me': p.candidatoAboutMe,
         };
       }).toList();
     } catch (e) {
@@ -314,47 +315,103 @@ class _CandidatosVacanteScreenState extends State<CandidatosVacanteScreen> {
     );
   }
 
-  Future<void> _descartarCandidato(Map<String, dynamic> cand) async {
+  Future<void> _cambiarEstadoCandidato(
+    Map<String, dynamic> cand,
+    PostulacionEstado nuevoEstado,
+  ) async {
     final isEs = context.read<LocaleProvider>().isSpanish;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isEs ? 'Descartar Candidato' : 'Reject Candidate'),
-        content: Text(isEs
-            ? '¿Estás seguro de que deseas marcar como descartado a este candidato?'
-            : 'Are you sure you want to mark this candidate as rejected?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isEs ? 'Cancelar' : 'Cancel')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(isEs ? 'Descartar' : 'Reject', style: const TextStyle(color: Colors.redAccent)),
+    if (nuevoEstado == PostulacionEstado.rechazado ||
+        nuevoEstado == PostulacionEstado.contratado) {
+      final isReject = nuevoEstado == PostulacionEstado.rechazado;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            isReject
+                ? (isEs ? 'Descartar Candidato' : 'Reject Candidate')
+                : (isEs ? 'Contratar Candidato' : 'Hire Candidate'),
           ),
-        ],
+          content: Text(
+            isReject
+                ? (isEs
+                    ? '¿Estás seguro de que deseas marcar como descartado a este candidato?'
+                    : 'Are you sure you want to mark this candidate as rejected?')
+                : (isEs
+                    ? '¿Confirmas que deseas marcar a este candidato como contratado?'
+                    : 'Confirm marking this candidate as hired?'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isEs ? 'Cancelar' : 'Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                isReject
+                    ? (isEs ? 'Descartar' : 'Reject')
+                    : (isEs ? 'Confirmar' : 'Confirm'),
+                style: TextStyle(
+                  color: isReject ? Colors.redAccent : const Color(0xFF10B981),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+
+    final postulacionId = cand['id']?.toString() ?? '';
+    if (postulacionId.isEmpty) {
+      AppToast.error(
+        context,
+        isEs ? 'Postulación inválida' : 'Invalid application id',
+      );
+      return;
+    }
+
+    final provider = context.read<PostulacionesProvider>();
+    final updated = await provider.cambiarEstado(
+      postulacionId: postulacionId,
+      estado: nuevoEstado,
+    );
+    if (!mounted) return;
+    if (updated != null) {
+      final msg = switch (nuevoEstado) {
+        PostulacionEstado.entrevista =>
+          isEs ? 'Candidato pasado a entrevista' : 'Candidate moved to interview',
+        PostulacionEstado.contratado =>
+          isEs ? '¡Candidato contratado!' : 'Candidate marked as hired!',
+        PostulacionEstado.rechazado =>
+          isEs ? 'Candidato descartado' : 'Candidate marked as rejected',
+        PostulacionEstado.postulado =>
+          isEs ? 'Estado actualizado' : 'Status updated',
+      };
+      AppToast.success(context, msg);
+      _cargarPostulaciones();
+    } else {
+      AppToast.error(
+        context,
+        provider.error ??
+            (isEs ? 'No se pudo actualizar el estado' : 'Could not update status'),
+      );
+    }
+  }
+
+  Future<void> _abrirDetalleCandidato(Map<String, dynamic> cand) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      PageRouteBuilder<bool>(
+        transitionDuration: const Duration(milliseconds: 600),
+        pageBuilder: (_, _, _) => CandidatoDetailScreen(candidato: cand),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
       ),
     );
-
-    if (confirm == true && mounted) {
-      try {
-        final client = ApiClient(SecureStorage());
-        final postulacionId = cand['id']?.toString();
-        if (postulacionId != null) {
-          await client.patch(
-            '/postulaciones/$postulacionId/estado',
-            {'estado': 'rechazado'},
-          );
-        }
-        if (mounted) {
-          AppToast.info(context, isEs ? 'Candidato descartado' : 'Candidate marked as rejected');
-          _cargarPostulaciones();
-        }
-      } catch (_) {
-        if (mounted) {
-          AppToast.info(context, isEs ? 'Candidato descartado' : 'Candidate rejected');
-          setState(() {
-            cand['estado'] = 'Rechazado';
-          });
-        }
-      }
+    if (changed == true && mounted) {
+      _cargarPostulaciones();
     }
   }
 
@@ -1074,6 +1131,12 @@ class _CandidatosVacanteScreenState extends State<CandidatosVacanteScreen> {
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final cand = _sortedCandidatos[index];
+                        final rawEstado = cand['raw_estado'] as PostulacionEstado?;
+                        final nextEstado = switch (rawEstado) {
+                          PostulacionEstado.postulado => PostulacionEstado.entrevista,
+                          PostulacionEstado.entrevista => PostulacionEstado.contratado,
+                          _ => null,
+                        };
                         return FadeInUp(
                           duration: const Duration(milliseconds: 500),
                           delay: Duration(milliseconds: 80 * index.clamp(0, 10)),
@@ -1083,8 +1146,15 @@ class _CandidatosVacanteScreenState extends State<CandidatosVacanteScreen> {
                               candidato: cand,
                               vacanteRequisitos: widget.vacante.requisitos,
                               isPremium: isPremium,
+                              onVerDetalle: () => _abrirDetalleCandidato(cand),
                               onContactar: () => _contactarPerfil(cand),
-                              onDescartar: () => _descartarCandidato(cand),
+                              onDescartar: (rawEstado == PostulacionEstado.postulado ||
+                                      rawEstado == PostulacionEstado.entrevista)
+                                  ? () => _cambiarEstadoCandidato(cand, PostulacionEstado.rechazado)
+                                  : null,
+                              onAvanzarEstado: nextEstado != null
+                                  ? () => _cambiarEstadoCandidato(cand, nextEstado)
+                                  : null,
                               onDescargarCv: () => _descargarCvCandidato(cand),
                             ),
                           ),
@@ -1132,16 +1202,20 @@ class _CandidatoCard extends StatelessWidget {
   final Map<String, dynamic> candidato;
   final List<String> vacanteRequisitos;
   final bool isPremium;
+  final VoidCallback onVerDetalle;
   final VoidCallback onContactar;
-  final VoidCallback onDescartar;
+  final VoidCallback? onDescartar;
+  final VoidCallback? onAvanzarEstado;
   final VoidCallback? onDescargarCv;
 
   const _CandidatoCard({
     required this.candidato,
     this.vacanteRequisitos = const [],
     this.isPremium = false,
+    required this.onVerDetalle,
     required this.onContactar,
-    required this.onDescartar,
+    this.onDescartar,
+    this.onAvanzarEstado,
     this.onDescargarCv,
   });
 
@@ -1183,16 +1257,7 @@ class _CandidatoCard extends StatelessWidget {
 
     return BouncyTap(
       scaleFactor: 0.98,
-      onPressed: () {
-        Navigator.push(
-          context,
-          PageRouteBuilder(
-            transitionDuration: const Duration(milliseconds: 600),
-            pageBuilder: (_, _, _) => CandidatoDetailScreen(candidato: candidato),
-            transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
-          ),
-        );
-      },
+      onPressed: onVerDetalle,
       child: GlassCard(
         padding: EdgeInsets.zero,
         borderRadius: 24,
@@ -1518,40 +1583,77 @@ class _CandidatoCard extends StatelessWidget {
               ),
             ),
 
-            // Acciones de contacto
+            // Acciones de contacto y gestión de etapa
             Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  Expanded(
-                    flex: 1,
-                    child: BouncyTap(
-                      onPressed: onDescartar,
-                      child: SizedBox(
-                        height: 44,
-                        child: OutlinedButton(
-                          onPressed: onDescartar,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.3)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              isEs ? 'Descartar' : 'Reject',
-                              style: const TextStyle(color: Colors.redAccent, fontSize: 13, fontWeight: FontWeight.bold),
+                  if (onDescartar != null) ...[
+                    Expanded(
+                      flex: 2,
+                      child: BouncyTap(
+                        onPressed: onDescartar!,
+                        child: SizedBox(
+                          height: 44,
+                          child: OutlinedButton(
+                            onPressed: onDescartar,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.3)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                isEs ? 'Descartar' : 'Reject',
+                                style: const TextStyle(color: Colors.redAccent, fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 8),
+                  ],
+                  if (onAvanzarEstado != null) ...[
+                    Expanded(
+                      flex: 2,
+                      child: BouncyTap(
+                        onPressed: onAvanzarEstado!,
+                        child: SizedBox(
+                          height: 44,
+                          child: OutlinedButton(
+                            onPressed: onAvanzarEstado,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              side: const BorderSide(color: Color(0xFF10B981)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                candidato['raw_estado'] == PostulacionEstado.entrevista
+                                    ? (isEs ? 'Contratar' : 'Hire')
+                                    : (isEs ? 'Entrevista' : 'Interview'),
+                                style: const TextStyle(
+                                  color: Color(0xFF10B981),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
-                    flex: 2,
+                    flex: 3,
                     child: BouncyTap(
                       onPressed: onContactar,
                       child: SizedBox(
@@ -1576,7 +1678,7 @@ class _CandidatoCard extends StatelessWidget {
                             label: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                isEs ? 'Contactar Perfil' : 'Contact Profile',
+                                isEs ? 'Contactar' : 'Contact',
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),

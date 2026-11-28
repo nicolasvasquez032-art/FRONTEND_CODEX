@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/api_client.dart';
 import '../../../data/models/vacante_model.dart';
 import '../../../domain/entities/vacante.dart';
+import '../../../domain/entities/company_vacancies.dart';
 import '../../../domain/repositories/vacante_repository.dart';
 
 enum VacantesStatus { initial, loading, loaded, error }
@@ -212,6 +213,89 @@ class VacantesProvider extends ChangeNotifier {
     }
   }
 
+  CompanyVacancies? companySummary;
+  List<Vacante> companyJobs = [];
+  VacanteEstado? companyFilter;
+  String? companyError;
+  bool companyLoading = false;
+  int _companyOffset = 0;
+  int _companyRequest = 0;
+
+  bool get companyHasMore {
+    final summary = companySummary;
+    if (summary == null) return false;
+    final total = companyFilter == null ? summary.total : summary.counts[companyFilter] ?? 0;
+    return _companyOffset < total;
+  }
+
+  void resetCompanyJobs() {
+    ++_companyRequest;
+    companySummary = null;
+    companyJobs = [];
+    companyFilter = null;
+    companyError = null;
+    companyLoading = false;
+    _companyOffset = 0;
+    notifyListeners();
+  }
+
+  Future<void> filterCompanyJobs(VacanteEstado? state) {
+    if (state != companyFilter) {
+      companyFilter = state;
+      companyJobs = [];
+      _companyOffset = 0;
+    }
+    return loadCompanyJobs();
+  }
+
+  Future<void> loadCompanyJobs({bool more = false}) async {
+    if (more && (companyLoading || !companyHasMore)) return;
+    final request = ++_companyRequest;
+    final offset = more ? _companyOffset : 0;
+    companyLoading = true;
+    companyError = null;
+    notifyListeners();
+    try {
+      final page = await _repo.listarVacantesEmpresa(
+        estado: companyFilter, offset: offset, limit: _pageSize,
+      );
+      if (request != _companyRequest) return;
+      final jobs = {for (final job in (more ? companyJobs : <Vacante>[])) job.id: job};
+      for (final job in page.items) {
+        jobs[job.id] = job;
+      }
+      companyJobs = jobs.values.toList();
+      companySummary = page;
+      _companyOffset = page.items.isEmpty
+          ? (companyFilter == null ? page.total : page.counts[companyFilter] ?? 0)
+          : offset + page.items.length;
+    } catch (e) {
+      if (request == _companyRequest) {
+        companyError = e is ApiException ? e.message : 'No se pudieron cargar tus vacantes.';
+      }
+    } finally {
+      if (request == _companyRequest) {
+        companyLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<List<Vacante>> loadCompanyReport() async {
+    final request = _companyRequest;
+    final jobs = <String, Vacante>{};
+    var offset = 0;
+    while (true) {
+      final page = await _repo.listarVacantesEmpresa(offset: offset, limit: 100);
+      if (request != _companyRequest) throw StateError('La consulta cambió');
+      for (final job in page.items) {
+        jobs[job.id] = job;
+      }
+      offset += page.items.length;
+      if (page.items.isEmpty || offset >= page.total) return jobs.values.toList();
+    }
+  }
+
   Future<Vacante?> getVacanteDetalle(String id) async {
     final idx = vacantes.indexWhere((v) => v.id == id);
     if (idx != -1 &&
@@ -257,6 +341,7 @@ class VacantesProvider extends ChangeNotifier {
         salarioMax: salarioMax,
       );
       vacantes.insert(0, nuevaVacante);
+      if (companySummary != null) await loadCompanyJobs();
       loadingPub = false;
       notifyListeners();
       return true;
@@ -273,10 +358,90 @@ class VacantesProvider extends ChangeNotifier {
     }
   }
 
+  void _syncUpdatedVacante(Vacante updated) {
+    final idx = vacantes.indexWhere((v) => v.id == updated.id);
+    if (idx != -1) {
+      if (updated.estado == VacanteEstado.activa) {
+        vacantes[idx] = updated;
+      } else {
+        vacantes.removeAt(idx);
+      }
+    } else if (updated.estado == VacanteEstado.activa) {
+      vacantes.insert(0, updated);
+    }
+    final cIdx = companyJobs.indexWhere((v) => v.id == updated.id);
+    if (cIdx != -1) {
+      companyJobs[cIdx] = updated;
+    }
+  }
+
+  Future<bool> actualizarVacante({
+    required String id,
+    required String titulo,
+    required String descripcion,
+    required List<String> requisitos,
+    required String ubicacion,
+    required String categoria,
+    double? salarioMin,
+    double? salarioMax,
+  }) async {
+    loadingPub = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      final updated = await _repo.actualizarVacante(
+        id: id,
+        titulo: titulo,
+        descripcion: descripcion,
+        requisitos: requisitos,
+        ubicacion: ubicacion,
+        categoria: categoria,
+        salarioMin: salarioMin,
+        salarioMax: salarioMax,
+      );
+      _syncUpdatedVacante(updated);
+      if (companySummary != null) await loadCompanyJobs();
+      loadingPub = false;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      error = e.message;
+      loadingPub = false;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Sin conexión. Verifica tu red.';
+      loadingPub = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> cambiarEstadoVacante(String id, VacanteEstado estado) async {
+    error = null;
+    try {
+      final updated = await _repo.cambiarEstadoVacante(id, estado);
+      _syncUpdatedVacante(updated);
+      if (companySummary != null) await loadCompanyJobs();
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      error = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Error al cambiar el estado de la vacante.';
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> eliminarVacante(String id) async {
     try {
       await _repo.eliminarVacante(id);
       vacantes.removeWhere((v) => v.id == id);
+      if (companySummary != null) await loadCompanyJobs();
       notifyListeners();
       return true;
     } catch (e) {
@@ -289,6 +454,7 @@ class VacantesProvider extends ChangeNotifier {
   Future<bool> destacarVacante(String id) async {
     final success = await _repo.destacarVacante(id);
     if (success) {
+      if (companySummary != null) await loadCompanyJobs();
       final idx = vacantes.indexWhere((v) => v.id == id);
       if (idx != -1) {
         vacantes[idx] = vacantes[idx].copyWith(esDestacada: true);
@@ -316,6 +482,7 @@ class VacantesProvider extends ChangeNotifier {
   void dispose() {
     _searchDebounce?.cancel();
     ++_requestId;
+    ++_companyRequest;
     super.dispose();
   }
 }

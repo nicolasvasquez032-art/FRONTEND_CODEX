@@ -17,6 +17,8 @@ class AdminRepositoryImpl implements AdminRepository {
     final totalVacantesActivas = (resumen['total_vacantes_activas'] ?? 0) as int;
     final totalPostulaciones = (resumen['total_postulaciones'] ?? 0) as int;
 
+    final unavailable = <AdminMetricSection>{};
+
     // 2. Sectores demanda
     List<SectorDemanda> sectores = [];
     try {
@@ -25,7 +27,7 @@ class AdminRepositoryImpl implements AdminRepository {
           .map((item) => SectorDemanda.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (_) {
-      // Graceful fallback si la tabla no tiene categorías suficientes
+      unavailable.add(AdminMetricSection.sectors);
     }
 
     // 3. Tiempo de contratación
@@ -35,7 +37,9 @@ class AdminRepositoryImpl implements AdminRepository {
       if (tiempoRaw['tiempo_promedio_dias'] != null) {
         tiempoPromedio = (tiempoRaw['tiempo_promedio_dias'] as num).toDouble();
       }
-    } catch (_) {}
+    } catch (_) {
+      unavailable.add(AdminMetricSection.hiringTime);
+    }
 
     // 4. Efectividad recomendación IA
     double? efectividad;
@@ -44,7 +48,9 @@ class AdminRepositoryImpl implements AdminRepository {
       if (efectividadRaw['efectividad_porcentaje'] != null) {
         efectividad = (efectividadRaw['efectividad_porcentaje'] as num).toDouble();
       }
-    } catch (_) {}
+    } catch (_) {
+      unavailable.add(AdminMetricSection.effectiveness);
+    }
 
     return AdminMetrics(
       totalCandidatos: totalCandidatos,
@@ -53,6 +59,7 @@ class AdminRepositoryImpl implements AdminRepository {
       tiempoPromedioDias: tiempoPromedio,
       efectividadPorcentaje: efectividad,
       sectoresDemanda: sectores,
+      unavailable: Set.unmodifiable(unavailable),
     );
   }
 

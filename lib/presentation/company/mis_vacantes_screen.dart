@@ -6,12 +6,12 @@ import '../shared/providers/vacantes_provider.dart';
 import '../../domain/entities/vacante.dart';
 import '../job_detail/job_detail_screen.dart';
 import 'candidatos_vacante_screen.dart';
+import 'publicar_vacante_screen.dart';
 import 'package:animate_do/animate_do.dart';
 import '../shared/widgets/bouncy_tap.dart';
 import '../shared/widgets/shimmer_cards.dart';
 import 'package:liquid_pull_to_refresh/liquid_pull_to_refresh.dart';
 import '../shared/providers/locale_provider.dart';
-import '../shared/providers/postulaciones_provider.dart';
 import '../shared/widgets/app_toast.dart';
 import '../shared/widgets/glass_card.dart';
 
@@ -23,75 +23,19 @@ class MisVacantesScreen extends StatefulWidget {
 }
 
 class _MisVacantesScreenState extends State<MisVacantesScreen> {
-  double? _promedioMatch;
-  bool _calculandoPromedio = false;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<VacantesProvider>().cargar();
-    });
-  }
-
-  void _recalcularMatch(List<Vacante> vacantes) {
-    final totalCandidatos = vacantes.fold<int>(0, (sum, v) => sum + v.totalPostulaciones);
-    if (totalCandidatos == 0) {
-      if (_promedioMatch != null) {
-        setState(() => _promedioMatch = null);
-      }
-      return;
-    }
-    if (_calculandoPromedio) return;
-    _calculandoPromedio = true;
-    final postProv = context.read<PostulacionesProvider>();
-
-    Future.microtask(() async {
-      try {
-        double totalScore = 0;
-        int count = 0;
-
-        for (final v in vacantes) {
-          if (v.totalPostulaciones > 0) {
-            final postulaciones = await postProv.listarPorVacante(v.id);
-            for (final p in postulaciones) {
-              if (p.scoreMatch != null) {
-                final sc = p.scoreMatch! <= 1.0 ? p.scoreMatch! * 100 : p.scoreMatch!;
-                totalScore += sc;
-                count++;
-              }
-            }
-          }
-        }
-
-        if (mounted) {
-          setState(() {
-            _promedioMatch = count > 0 ? (totalScore / count) : 85.0;
-            _calculandoPromedio = false;
-          });
-        }
-      } catch (_) {
-        if (mounted) {
-          setState(() => _calculandoPromedio = false);
-        }
-      }
+      if (mounted) context.read<VacantesProvider>().loadCompanyJobs();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final vacantesProvider = context.watch<VacantesProvider>();
-    final session = context.watch<AuthProvider>().session;
-    
-    // Filtramos localmente para mostrar solo las vacantes de esta empresa
-    final misVacantes = vacantesProvider.vacantes
-        .where((v) => v.empresaId == session?.userId)
-        .toList();
-
-    final totalCandidatos = misVacantes.fold<int>(0, (sum, v) => sum + v.totalPostulaciones);
-    if (totalCandidatos > 0 && _promedioMatch == null && !_calculandoPromedio) {
-      _recalcularMatch(misVacantes);
-    }
+    final misVacantes = vacantesProvider.companyJobs;
+    final isEs = context.watch<LocaleProvider>().isSpanish;
 
     return Scaffold(
       backgroundColor: kBg,
@@ -100,25 +44,42 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
         backgroundColor: Colors.white,
         animSpeedFactor: 2.0,
         showChildOpacityTransition: false,
-        onRefresh: () async {
-          await context.read<VacantesProvider>().cargar();
-          if (!mounted) return;
-          _promedioMatch = null;
-          final vp = this.context.read<VacantesProvider>();
-          final uid = this.context.read<AuthProvider>().session?.userId;
-          final vacs = vp.vacantes.where((v) => v.empresaId == uid).toList();
-          _recalcularMatch(vacs);
-        },
+        onRefresh: vacantesProvider.loadCompanyJobs,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           slivers: [
             SliverToBoxAdapter(
-              child: _buildDashboardHeader(misVacantes),
+              child: _buildDashboardHeader(vacantesProvider),
             ),
             const SliverToBoxAdapter(
               child: SizedBox(height: 16),
             ),
-            if (vacantesProvider.status == VacantesStatus.loading)
+            SliverToBoxAdapter(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final (state, label) in [
+                      (null, isEs ? 'Todas' : 'All'),
+                      (VacanteEstado.activa, isEs ? 'Activas' : 'Active'),
+                      (VacanteEstado.pausada, isEs ? 'Pausadas' : 'Paused'),
+                      (VacanteEstado.cerrada, isEs ? 'Cerradas' : 'Closed'),
+                      (VacanteEstado.bloqueada, isEs ? 'Bloqueadas' : 'Blocked'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(label),
+                          selected: vacantesProvider.companyFilter == state,
+                          onSelected: (_) => vacantesProvider.filterCompanyJobs(state),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (vacantesProvider.companyLoading && misVacantes.isEmpty)
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverList(
@@ -131,17 +92,22 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
                   ),
                 ),
               )
-            else if (misVacantes.isEmpty)
+            else if (misVacantes.isEmpty && vacantesProvider.companyError == null)
               SliverToBoxAdapter(
-                child: _buildEmptyState(),
+                child: vacantesProvider.companyFilter == null
+                    ? _buildEmptyState()
+                    : Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(child: Text(isEs ? 'No hay vacantes con este estado' : 'No jobs with this status')),
+                      ),
               )
-            else ...[
-              const SliverToBoxAdapter(
+            else if (misVacantes.isNotEmpty) ...[
+              SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                   child: Text(
-                    'Tus Ofertas Recientes',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy),
+                    isEs ? 'Tus vacantes' : 'Your jobs',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy),
                   ),
                 ),
               ),
@@ -157,6 +123,25 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
                 ),
               ),
             ],
+            if (vacantesProvider.companyError != null || vacantesProvider.companyHasMore)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: Column(
+                    children: [
+                      if (vacantesProvider.companyError != null)
+                        Text(isEs ? 'No se pudieron cargar las vacantes.' : 'Could not load jobs.'),
+                      TextButton(
+                        onPressed: vacantesProvider.companyLoading ? null : () {
+                          vacantesProvider.loadCompanyJobs(more: misVacantes.isNotEmpty && vacantesProvider.companyHasMore);
+                        },
+                        child: Text(vacantesProvider.companyError != null
+                            ? (isEs ? 'Reintentar' : 'Retry')
+                            : (isEs ? 'Cargar más' : 'Load more')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SliverToBoxAdapter(
               child: SizedBox(height: 100), // Padding para el BottomNavBar
             ),
@@ -166,14 +151,14 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
     );
   }
 
-  Widget _buildDashboardHeader(List<Vacante> misVacantes) {
+  Widget _buildDashboardHeader(VacantesProvider provider) {
     final isEs = context.watch<LocaleProvider>().isSpanish;
     final isPremium = context.watch<AuthProvider>().session?.isEffectivelyPremium == true;
-    final activas = misVacantes.where((v) => v.estado == VacanteEstado.activa).length;
-    final totalCandidatos = misVacantes.fold<int>(0, (sum, v) => sum + v.totalPostulaciones);
-    final matchScoreStr = totalCandidatos == 0
-        ? '--'
-        : (_promedioMatch != null ? '${_promedioMatch!.toInt()}%' : '...');
+    final summary = provider.companySummary;
+    final activas = summary?.active;
+    final totalCandidatos = summary?.totalApplications;
+    final average = summary?.averageMatch;
+    final matchScoreStr = average == null ? '—' : '${average.round()}%';
 
     return SizedBox(
       height: 360,
@@ -265,7 +250,7 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
                               ),
                               child: IconButton(
                                 icon: Icon(Icons.sync, color: isPremium ? kGoldLight : Colors.white),
-                                onPressed: () => context.read<VacantesProvider>().cargar(),
+                                onPressed: () => context.read<VacantesProvider>().loadCompanyJobs(),
                               ),
                             ),
                           ),
@@ -300,9 +285,9 @@ class _MisVacantesScreenState extends State<MisVacantesScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 clipBehavior: Clip.none,
                 children: [
-                  FadeInUp(delay: const Duration(milliseconds: 200), child: _buildStatCard(isEs ? 'Activas' : 'Active', activas.toString(), Icons.work, Colors.blueAccent, isPremium: isPremium)),
+                  FadeInUp(delay: const Duration(milliseconds: 200), child: _buildStatCard(isEs ? 'Activas' : 'Active', activas?.toString() ?? '—', Icons.work, Colors.blueAccent, isPremium: isPremium)),
                   const SizedBox(width: 16),
-                  FadeInUp(delay: const Duration(milliseconds: 300), child: _buildStatCard(isEs ? 'Candidatos' : 'Candidates', totalCandidatos.toString(), Icons.people, const Color(0xFF10B981), isPremium: isPremium)),
+                  FadeInUp(delay: const Duration(milliseconds: 300), child: _buildStatCard(isEs ? 'Candidatos' : 'Candidates', totalCandidatos?.toString() ?? '—', Icons.people, const Color(0xFF10B981), isPremium: isPremium)),
                   const SizedBox(width: 16),
                   FadeInUp(delay: const Duration(milliseconds: 400), child: _buildStatCard(isEs ? 'Match Score' : 'Match Score', matchScoreStr, Icons.auto_awesome, const Color(0xFFF59E0B), isPremium: isPremium)),
                 ],
@@ -500,6 +485,63 @@ class _VacanteCardState extends State<_VacanteCard> with SingleTickerProviderSta
     }
   }
 
+  Future<void> _handleEditar() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PublicarVacanteScreen(vacanteEditar: widget.vacante),
+      ),
+    );
+  }
+
+  Future<void> _handleCambiarEstado(VacanteEstado nuevoEstado, bool isEs) async {
+    if (nuevoEstado == VacanteEstado.cerrada) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(isEs ? 'Cerrar Vacante' : 'Close Vacancy'),
+          content: Text(
+            isEs
+                ? '¿Deseas cerrar esta vacante? Dejará de recibir nuevas postulaciones.'
+                : 'Do you want to close this vacancy? It will stop accepting applications.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isEs ? 'Cancelar' : 'Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                isEs ? 'Cerrar vacante' : 'Close vacancy',
+                style: const TextStyle(color: Colors.orange),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+
+    final provider = context.read<VacantesProvider>();
+    final ok = await provider.cambiarEstadoVacante(widget.vacante.id, nuevoEstado);
+    if (!mounted) return;
+    if (ok) {
+      final statusMsg = switch (nuevoEstado) {
+        VacanteEstado.activa => isEs ? 'Vacante reactivada' : 'Vacancy reactivated',
+        VacanteEstado.pausada => isEs ? 'Vacante pausada' : 'Vacancy paused',
+        VacanteEstado.cerrada => isEs ? 'Vacante cerrada' : 'Vacancy closed',
+        VacanteEstado.bloqueada => isEs ? 'Vacante bloqueada' : 'Vacancy blocked',
+      };
+      AppToast.success(context, statusMsg);
+    } else {
+      AppToast.error(
+        context,
+        provider.error ?? (isEs ? 'No se pudo cambiar el estado' : 'Could not change status'),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEs = context.watch<LocaleProvider>().isSpanish;
@@ -634,15 +676,103 @@ class _VacanteCardState extends State<_VacanteCard> with SingleTickerProviderSta
                   ),
                 ),
                 const SizedBox(width: 6),
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => _handleDelete(isEs),
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), shape: BoxShape.circle),
-                  child: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
-                ),
-              ),
+                if (widget.vacante.estado != VacanteEstado.bloqueada)
+                  PopupMenuButton<String>(
+                    tooltip: isEs ? 'Opciones' : 'Options',
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    icon: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: kBlue.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.more_vert_rounded, color: kNavy, size: 18),
+                    ),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'edit':
+                          _handleEditar();
+                        case 'pause':
+                          _handleCambiarEstado(VacanteEstado.pausada, isEs);
+                        case 'activate':
+                          _handleCambiarEstado(VacanteEstado.activa, isEs);
+                        case 'close':
+                          _handleCambiarEstado(VacanteEstado.cerrada, isEs);
+                        case 'delete':
+                          _handleDelete(isEs);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.edit_outlined, size: 18, color: kBlue),
+                            const SizedBox(width: 10),
+                            Text(isEs ? 'Editar vacante' : 'Edit vacancy'),
+                          ],
+                        ),
+                      ),
+                      if (widget.vacante.estado == VacanteEstado.activa)
+                        PopupMenuItem<String>(
+                          value: 'pause',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.pause_circle_outline, size: 18, color: Colors.orange),
+                              const SizedBox(width: 10),
+                              Text(isEs ? 'Pausar vacante' : 'Pause vacancy'),
+                            ],
+                          ),
+                        )
+                      else if (widget.vacante.estado == VacanteEstado.pausada ||
+                          widget.vacante.estado == VacanteEstado.cerrada)
+                        PopupMenuItem<String>(
+                          value: 'activate',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.play_circle_outline, size: 18, color: Colors.green),
+                              const SizedBox(width: 10),
+                              Text(isEs ? 'Reactivar vacante' : 'Reactivate vacancy'),
+                            ],
+                          ),
+                        ),
+                      if (widget.vacante.estado != VacanteEstado.cerrada)
+                        PopupMenuItem<String>(
+                          value: 'close',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.lock_outline, size: 18, color: kMuted),
+                              const SizedBox(width: 10),
+                              Text(isEs ? 'Cerrar vacante' : 'Close vacancy'),
+                            ],
+                          ),
+                        ),
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                            const SizedBox(width: 10),
+                            Text(
+                              isEs ? 'Eliminar vacante' : 'Delete vacancy',
+                              style: const TextStyle(color: Colors.red),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _handleDelete(isEs),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), shape: BoxShape.circle),
+                      child: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                    ),
+                  ),
             ],
           ),
           const Padding(

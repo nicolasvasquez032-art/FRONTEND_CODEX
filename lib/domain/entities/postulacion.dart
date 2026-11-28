@@ -38,6 +38,7 @@ class Postulacion {
   final List<String>? vacanteRequisitos;
   final String? candidatoCvUrl;
   final String? candidatoCvText;
+  final String? candidatoAboutMe;
 
   const Postulacion({
     required this.id,
@@ -64,5 +65,6 @@ class Postulacion {
     this.vacanteRequisitos,
     this.candidatoCvUrl,
     this.candidatoCvText,
+    this.candidatoAboutMe,
   });
 }

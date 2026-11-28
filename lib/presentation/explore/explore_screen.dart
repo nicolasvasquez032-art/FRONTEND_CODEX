@@ -645,12 +645,12 @@ class _AnimatedMagnifierHeroState extends State<_AnimatedMagnifierHero>
 
                     // Imagen 3D de la Lupa con el Maletín
                     Image.asset(
-                      'assets/images/explore_3d_lupa_hd.png',
+                      'assets/images/explore_3d_lupa_hd.webp',
                       width: 105,
                       height: 105,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => Image.asset(
-                        'assets/images/explore_3d_magnifier.png',
+                        'assets/images/explore_3d_magnifier.webp',
                         width: 105,
                         height: 105,
                         fit: BoxFit.contain,
@@ -858,7 +858,7 @@ class _ExploreCardState extends State<_ExploreCard> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                isEs ? 'Empresa Confidencial' : 'Confidential Company',
+                                v.empresaDisplayLocalized(isEs),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: Color(0xFF64748B),

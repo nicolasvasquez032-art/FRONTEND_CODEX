@@ -290,10 +290,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       title: 'Tiempo Contratación',
                       value: m.tiempoPromedioDias != null
                           ? '${m.tiempoPromedioDias!.toStringAsFixed(1)} d'
-                          : '14.2 d',
+                          : '—',
                       icon: Icons.timer_outlined,
                       color: const Color(0xFFF59E0B),
-                      subtitle: 'Promedio regional',
+                      subtitle: m.unavailable.contains(AdminMetricSection.hiringTime)
+                          ? 'No se pudo cargar'
+                          : (m.tiempoPromedioDias == null ? 'Sin datos' : 'Promedio regional'),
                     ),
                   ),
                 ],
@@ -355,7 +357,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       Text(
                         m.efectividadPorcentaje != null
                             ? '${m.efectividadPorcentaje!.toStringAsFixed(1)}% contrataciones vía IA'
-                            : '89.4% afinidad coseno verificada',
+                            : (m.unavailable.contains(AdminMetricSection.effectiveness)
+                                ? 'No se pudo cargar' : 'Sin datos de efectividad'),
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.8),
                           fontSize: 13,
@@ -373,7 +376,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: Text(
                     m.efectividadPorcentaje != null
                         ? '${m.efectividadPorcentaje!.round()}%'
-                        : '89%',
+                        : '—',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w900,
@@ -411,7 +414,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (m.sectoresDemanda.isEmpty)
-                  _buildDefaultSectores()
+                  Text(
+                    m.unavailable.contains(AdminMetricSection.sectors)
+                        ? 'No se pudieron cargar los sectores.'
+                        : 'Sin datos de vacantes por sector.',
+                    style: const TextStyle(color: kMuted),
+                  )
                 else
                   ...m.sectoresDemanda.map((s) => _buildSectorRow(s, m.totalVacantesActivas)),
               ],
@@ -526,18 +534,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildDefaultSectores() {
-    final defaults = [
-      const SectorDemanda(categoria: 'Tecnología & Software', totalVacantes: 18),
-      const SectorDemanda(categoria: 'Ventas & Comercial', totalVacantes: 12),
-      const SectorDemanda(categoria: 'Administración & Finanzas', totalVacantes: 8),
-      const SectorDemanda(categoria: 'Salud & Cuidado', totalVacantes: 5),
-    ];
-    return Column(
-      children: defaults.map((s) => _buildSectorRow(s, 43)).toList(),
-    );
-  }
-
   Widget _buildModerationView(AdminProvider admin) {
     final vacantes = admin.filteredVacantes;
 
@@ -633,6 +629,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     } else if (estado == 'pausada') {
       statusColor = const Color(0xFFF59E0B);
       statusLabel = 'Pausada';
+    } else if (estado == 'bloqueada') {
+      statusColor = const Color(0xFF7C3AED);
+      statusLabel = 'Bloqueada';
     } else {
       statusColor = const Color(0xFFEF4444);
       statusLabel = 'Cerrada';
@@ -707,14 +706,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(height: 12),
 
               // Botonera de Moderación
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'Moderar estado:',
                     style: TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w600),
                   ),
-                  const Spacer(),
                   if (estado != 'activa')
                     _buildActionButton(
                       label: 'Activar',
@@ -749,7 +749,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         }
                       },
                     ),
-                  const SizedBox(width: 8),
                   if (estado != 'cerrada')
                     _buildActionButton(
                       label: 'Cerrar',
@@ -762,6 +761,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             const SnackBar(
                               content: Text('Vacante cerrada por moderación'),
                               backgroundColor: Color(0xFFEF4444),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  if (estado != 'bloqueada')
+                    _buildActionButton(
+                      label: 'Bloquear',
+                      color: const Color(0xFF7C3AED),
+                      icon: Icons.block_rounded,
+                      onTap: () async {
+                        final ok = await admin.moderarVacante(vacante.id, 'bloqueada');
+                        if (ok && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Vacante bloqueada por moderación'),
+                              backgroundColor: Color(0xFF7C3AED),
                             ),
                           );
                         }

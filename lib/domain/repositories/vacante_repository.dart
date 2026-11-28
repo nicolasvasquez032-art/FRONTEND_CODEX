@@ -1,3 +1,4 @@
+import '../entities/company_vacancies.dart';
 import '../entities/vacante.dart';
 
 /// Contrato de vacantes que la capa de presentación conoce.
@@ -8,6 +9,12 @@ abstract class VacanteRepository {
     String? ubicacion,
     String? categoria,
     String? query,
+    int offset = 0,
+    int limit = 20,
+  });
+
+  Future<CompanyVacancies> listarVacantesEmpresa({
+    VacanteEstado? estado,
     int offset = 0,
     int limit = 20,
   });
@@ -30,6 +37,21 @@ abstract class VacanteRepository {
     double? latitud,
     double? longitud,
   });
+
+  /// Actualiza los datos de una vacante existente. Requiere sesión de empresa dueña.
+  Future<Vacante> actualizarVacante({
+    required String id,
+    required String titulo,
+    required String descripcion,
+    required List<String> requisitos,
+    required String ubicacion,
+    required String categoria,
+    double? salarioMin,
+    double? salarioMax,
+  });
+
+  /// Cambia el estado de una vacante (activa / pausada / cerrada).
+  Future<Vacante> cambiarEstadoVacante(String id, VacanteEstado estado);
 
   /// Elimina una vacante creada por esta empresa.
   Future<void> eliminarVacante(String id);

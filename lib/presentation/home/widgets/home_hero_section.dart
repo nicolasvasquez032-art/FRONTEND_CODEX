@@ -239,13 +239,10 @@ class _AnimatedBriefcaseHeroState extends State<AnimatedBriefcaseHero>
                         alignment: Alignment.bottomCenter,
                         scale: 1.0 - (progress * 0.05),
                         child: Image.asset(
-                          'assets/images/home_3d_composition.png',
+                          'assets/images/home_3d_composition.webp',
                           fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Image.asset(
-                            'assets/images/home_hero_3d_composition.png',
-                            fit: BoxFit.contain,
-                          ),
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.work_outline, size: 80, color: Color(0xFF2563EB)),
                         ),
                       ),
                     ),
@@ -257,11 +254,11 @@ class _AnimatedBriefcaseHeroState extends State<AnimatedBriefcaseHero>
                         alignment: Alignment.bottomCenter,
                         scale: 0.95 + (progress * 0.05),
                         child: Image.asset(
-                          'assets/images/home_3d_composition_open.png',
+                          'assets/images/home_3d_composition_open.webp',
                           fit: BoxFit.contain,
                           errorBuilder: (context, error, stackTrace) =>
                               Image.asset(
-                            'assets/images/home_3d_composition.png',
+                            'assets/images/home_3d_composition.webp',
                             fit: BoxFit.contain,
                           ),
                         ),

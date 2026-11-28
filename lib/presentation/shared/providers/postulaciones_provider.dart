@@ -195,4 +195,29 @@ class PostulacionesProvider extends ChangeNotifier {
   Future<List<Postulacion>> listarPorVacante(String vacanteId) async {
     return await _repo.listarPostulacionesVacante(vacanteId);
   }
+
+  Future<Postulacion?> cambiarEstado({
+    required String postulacionId,
+    required PostulacionEstado estado,
+  }) async {
+    try {
+      final updated = await _repo.cambiarEstado(postulacionId, estado);
+      final idx = postulaciones.indexWhere((p) => p.id == postulacionId);
+      if (idx != -1) {
+        postulaciones[idx] = updated;
+        _byVacante[updated.vacanteId] = updated;
+      }
+      error = null;
+      notifyListeners();
+      return updated;
+    } on ApiException catch (e) {
+      error = e.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      error = 'Error al actualizar el estado. Verifica tu red.';
+      notifyListeners();
+      return null;
+    }
+  }
 }

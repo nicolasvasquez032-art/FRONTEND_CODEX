@@ -4,6 +4,7 @@ import '../../domain/entities/vacante.dart';
 class VacanteModel {
   final String id;
   final String empresaId;
+  final String? empresaNombre;
   final String titulo;
   final String descripcion;
   final List<String> requisitos;
@@ -21,6 +22,7 @@ class VacanteModel {
   const VacanteModel({
     required this.id,
     required this.empresaId,
+    this.empresaNombre,
     required this.titulo,
     required this.descripcion,
     required this.requisitos,
@@ -39,6 +41,7 @@ class VacanteModel {
   factory VacanteModel.fromJson(Map<String, dynamic> json) => VacanteModel(
         id: json['id'] as String,
         empresaId: json['empresa_id'] as String,
+        empresaNombre: json['empresa_nombre'] as String?,
         titulo: json['titulo'] as String,
         descripcion: json['descripcion'] as String,
         requisitos: (json['requisitos'] as List<dynamic>).cast<String>(),
@@ -57,6 +60,7 @@ class VacanteModel {
   factory VacanteModel.fromEntity(Vacante v) => VacanteModel(
         id: v.id,
         empresaId: v.empresaId,
+        empresaNombre: v.empresaNombre,
         titulo: v.titulo,
         descripcion: v.descripcion,
         requisitos: v.requisitos,
@@ -75,6 +79,7 @@ class VacanteModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'empresa_id': empresaId,
+        'empresa_nombre': empresaNombre,
         'titulo': titulo,
         'descripcion': descripcion,
         'requisitos': requisitos,
@@ -94,6 +99,7 @@ class VacanteModel {
   Vacante toEntity() => Vacante(
         id: id,
         empresaId: empresaId,
+        empresaNombre: empresaNombre,
         titulo: titulo,
         descripcion: descripcion,
         requisitos: requisitos,

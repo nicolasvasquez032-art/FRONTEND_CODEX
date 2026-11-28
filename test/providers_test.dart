@@ -1,3 +1,4 @@
+import 'package:talentmatch/domain/entities/company_vacancies.dart';
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +94,13 @@ class FakeVacanteRepo implements VacanteRepository {
   ApiException? apiException;
 
   @override
+  Future<CompanyVacancies> listarVacantesEmpresa({
+    VacanteEstado? estado,
+    int offset = 0,
+    int limit = 20,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<Vacante>> listarVacantes({String? ubicacion, String? categoria, String? query, int offset = 0, int limit = 20}) async {
     if (apiException != null) throw apiException!;
     if (shouldFail) throw Exception('fail');
@@ -142,6 +150,53 @@ class FakeVacanteRepo implements VacanteRepository {
   }
 
   @override
+  Future<Vacante> actualizarVacante({
+    required String id,
+    required String titulo,
+    required String descripcion,
+    required List<String> requisitos,
+    required String ubicacion,
+    required String categoria,
+    double? salarioMin,
+    double? salarioMax,
+  }) async {
+    if (apiException != null) throw apiException!;
+    if (shouldFail) throw Exception('fail');
+    final idx = vacantes.indexWhere((v) => v.id == id);
+    final current = idx != -1 ? vacantes[idx] : Vacante(
+      id: id,
+      empresaId: 'emp-1',
+      titulo: titulo,
+      descripcion: descripcion,
+      requisitos: requisitos,
+      ubicacion: ubicacion,
+      estado: VacanteEstado.activa,
+      creadoEn: DateTime.now(),
+    );
+    final updated = current.copyWith(
+      titulo: titulo,
+      descripcion: descripcion,
+      requisitos: requisitos,
+      ubicacion: ubicacion,
+      categoria: categoria,
+      salarioMin: salarioMin,
+      salarioMax: salarioMax,
+    );
+    if (idx != -1) vacantes[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Vacante> cambiarEstadoVacante(String id, VacanteEstado estado) async {
+    if (apiException != null) throw apiException!;
+    if (shouldFail) throw Exception('fail');
+    final idx = vacantes.indexWhere((v) => v.id == id);
+    final updated = vacantes[idx].copyWith(estado: estado);
+    vacantes[idx] = updated;
+    return updated;
+  }
+
+  @override
   Future<void> eliminarVacante(String id) async {
     vacantes.removeWhere((v) => v.id == id);
   }
@@ -179,6 +234,25 @@ class FakePostulacionRepo implements PostulacionRepository {
     );
     postulaciones.add(p);
     return p;
+  }
+
+  @override
+  Future<Postulacion> cambiarEstado(String postulacionId, PostulacionEstado estado) async {
+    if (apiException != null) throw apiException!;
+    if (shouldFail) throw Exception('fail');
+    final idx = postulaciones.indexWhere((p) => p.id == postulacionId);
+    final existing = postulaciones[idx];
+    final updated = Postulacion(
+      id: existing.id,
+      candidatoId: existing.candidatoId,
+      vacanteId: existing.vacanteId,
+      estado: estado,
+      fecha: existing.fecha,
+      scoreMatch: existing.scoreMatch,
+      candidatoAboutMe: existing.candidatoAboutMe,
+    );
+    postulaciones[idx] = updated;
+    return updated;
   }
 
   @override

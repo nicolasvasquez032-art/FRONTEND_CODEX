@@ -1,5 +1,6 @@
 import '../../core/network/api_client.dart';
 import '../../domain/entities/vacante.dart';
+import '../../domain/entities/company_vacancies.dart';
 import '../../domain/repositories/vacante_repository.dart';
 import '../models/vacante_model.dart';
 
@@ -33,6 +34,31 @@ class VacanteRepositoryImpl implements VacanteRepository {
     return raw
         .map((e) => VacanteModel.fromJson(e as Map<String, dynamic>).toEntity())
         .toList();
+  }
+
+  @override
+  Future<CompanyVacancies> listarVacantesEmpresa({
+    VacanteEstado? estado,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final data = await _api.get('/vacantes/empresa/me', auth: true, queryParams: {
+      if (estado != null) 'estado': estado.name,
+      'offset': offset.toString(),
+      'limit': limit.toString(),
+    });
+    final counts = data['counts'] as Map<String, dynamic>;
+    return CompanyVacancies(
+      items: (data['items'] as List)
+          .map((item) => VacanteModel.fromJson(item as Map<String, dynamic>).toEntity())
+          .toList(),
+      counts: {
+        for (final state in VacanteEstado.values) state: (counts[state.name] as int?) ?? 0,
+      },
+      totalApplications: data['total_applications'] as int,
+      averageMatch: (data['average_match'] as num?)?.toDouble(),
+      activeLimit: data['active_limit'] as int?,
+    );
   }
 
   @override
@@ -77,6 +103,41 @@ class VacanteRepositoryImpl implements VacanteRepository {
         'longitud': ?longitud,
       },
       auth: true,
+    );
+    return VacanteModel.fromJson(response).toEntity();
+  }
+
+  @override
+  Future<Vacante> actualizarVacante({
+    required String id,
+    required String titulo,
+    required String descripcion,
+    required List<String> requisitos,
+    required String ubicacion,
+    required String categoria,
+    double? salarioMin,
+    double? salarioMax,
+  }) async {
+    final response = await _api.put(
+      '/vacantes/$id',
+      {
+        'titulo': titulo,
+        'descripcion': descripcion,
+        'requisitos': requisitos,
+        'ubicacion': ubicacion,
+        'categoria': categoria,
+        'salario_min': ?salarioMin,
+        'salario_max': ?salarioMax,
+      },
+    );
+    return VacanteModel.fromJson(response).toEntity();
+  }
+
+  @override
+  Future<Vacante> cambiarEstadoVacante(String id, VacanteEstado estado) async {
+    final response = await _api.patch(
+      '/vacantes/$id/estado',
+      {'estado': estado.name},
     );
     return VacanteModel.fromJson(response).toEntity();
   }

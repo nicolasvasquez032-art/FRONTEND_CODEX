@@ -37,7 +37,12 @@ class _CompanyShellState extends State<CompanyShell> {
   }
 
   void _refreshPremium() {
-    if (mounted) context.read<AuthProvider>().refreshCompanyPremium();
+    if (!mounted) return;
+    context.read<AuthProvider>().refreshCompanyPremium();
+    final vacancies = context.read<VacantesProvider>();
+    if (vacancies.companySummary != null && !vacancies.companyLoading) {
+      vacancies.loadCompanyJobs();
+    }
   }
 
   @override
@@ -117,11 +122,8 @@ class _CompanyShellState extends State<CompanyShell> {
                       selectedIcon: Icons.add_circle_rounded,
                       unselectedIcon: Icons.add_circle_outline_rounded,
                       onTap: () {
-                        final session = context.read<AuthProvider>().session;
-                        final vacantes = context.read<VacantesProvider>().vacantes
-                            .where((v) => v.empresaId == session?.userId).toList();
-                            
-                        if (session != null && !session.isEffectivelyPremium && vacantes.length >= 2) {
+                        final summary = context.read<VacantesProvider>().companySummary;
+                        if (summary?.canPublish == false) {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumSubscriptionScreen()));
                           return;
                         }

@@ -719,7 +719,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileStatsViews.
   ///
   /// In es, this message translates to:
-  /// **'Vistas'**
+  /// **'Entrevistas'**
   String get profileStatsViews;
 
   /// No description provided for @profilePersonalData.

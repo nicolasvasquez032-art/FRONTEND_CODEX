@@ -105,24 +105,26 @@ class _HomeScreenState extends State<HomeScreen> {
             : Vacante(
                 id: rec.vacanteId,
                 empresaId: rec.empresaId,
+                empresaNombre: rec.empresaNombre,
                 titulo: rec.titulo,
                 descripcion: (rec.descripcion != null &&
                         rec.descripcion!.trim().isNotEmpty)
                     ? rec.descripcion!
                     : rec.explicacion,
                 requisitos: rec.requisitos ?? [],
-                ubicacion: rec.ubicacion ?? 'Remoto',
-                categoria: rec.categoria ?? 'Tecnología',
+                ubicacion: rec.ubicacion ?? (isEs ? 'Ubicación no publicada' : 'Location not listed'),
+                categoria: rec.categoria,
                 estado: VacanteEstado.activa,
                 creadoEn: DateTime.now().subtract(const Duration(hours: 23)),
-                salarioMin: rec.salarioMin ?? 3000,
-                salarioMax: rec.salarioMax ?? 5000,
+                salarioMin: rec.salarioMin,
+                salarioMax: rec.salarioMax,
               );
 
         list.add(DisplayJob.fromVacante(
           v: v,
           isEs: isEs,
           customMatch: rec.scorePercent,
+          showDate: match.isNotEmpty,
           rec: rec,
         ));
       }

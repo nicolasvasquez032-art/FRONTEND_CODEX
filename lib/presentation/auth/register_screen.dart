@@ -332,7 +332,10 @@ class _RegisterScreenState extends State<RegisterScreen>
   Widget build(BuildContext context) {
     final auth   = context.watch<AuthProvider>();
     final l10n   = AppLocalizations.of(context);
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final compact = MediaQuery.sizeOf(context).width < 480 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    final materialStrings = MaterialLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: kBg,
@@ -341,6 +344,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
+          tooltip: materialStrings.backButtonTooltip,
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: kNavy, size: 20),
           onPressed: () {
             if (_step > 0) {
@@ -354,6 +358,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         title: const BrandFull(iconSize: 28),
         actions: [
           IconButton(
+            tooltip: l10n.localeName.startsWith('en') ? 'Help' : 'Ayuda',
             icon: const Icon(Icons.help_outline_rounded, color: kNavy, size: 22),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -376,25 +381,30 @@ class _RegisterScreenState extends State<RegisterScreen>
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.only(bottom: bottom + 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ── Hero ──
-                _buildHero(),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 580),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ── Hero ──
+                    _buildHero(compact: compact),
 
-                // ── Form Card ──
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: _buildFormCard(auth, l10n),
+                    // ── Form Card ──
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                      child: _buildFormCard(auth, l10n),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    // ── Footer ──
+                    _buildFooter(),
+
+                    const SizedBox(height: 24),
+                  ],
                 ),
-
-                const SizedBox(height: 28),
-
-                // ── Footer ──
-                _buildFooter(),
-
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
           ),
         ),
@@ -405,104 +415,105 @@ class _RegisterScreenState extends State<RegisterScreen>
   // ──────────────────────────────────────
   // HERO SECTION
   // ──────────────────────────────────────
-  Widget _buildHero() {
+  Widget _buildHero({required bool compact}) {
     return Column(
       children: [
         const SizedBox(height: 8),
-        Center(
-          child: SizedBox(
-            width: 320,
-            height: 175,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                // Orbital ellipse behind
-                Positioned.fill(
-                  child: CustomPaint(painter: _OrbitalPainter()),
-                ),
+        if (!compact)
+          Center(
+            child: SizedBox(
+              width: 320,
+              height: 175,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  // Orbital ellipse behind
+                  Positioned.fill(
+                    child: CustomPaint(painter: _OrbitalPainter()),
+                  ),
 
-                // Floating cyan dot left
-                Positioned(
-                  left: 16,
-                  bottom: 45,
-                  child: AnimatedBuilder(
-                    animation: _floatAnim,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, _floatAnim.value * 0.5),
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          color: kCyan,
-                          shape: BoxShape.circle,
+                  // Floating cyan dot left
+                  Positioned(
+                    left: 16,
+                    bottom: 45,
+                    child: AnimatedBuilder(
+                      animation: _floatAnim,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(0, _floatAnim.value * 0.5),
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(
+                            color: kCyan,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
 
-                // Floating blue dot right
-                Positioned(
-                  right: 24,
-                  bottom: 35,
-                  child: AnimatedBuilder(
-                    animation: _starAnim,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, _starAnim.value * 0.4),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: kCyan.withValues(alpha: 0.7),
-                          shape: BoxShape.circle,
+                  // Floating blue dot right
+                  Positioned(
+                    right: 24,
+                    bottom: 35,
+                    child: AnimatedBuilder(
+                      animation: _starAnim,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(0, _starAnim.value * 0.4),
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: kCyan.withValues(alpha: 0.7),
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
 
-                // 3D Star — floating on upper right
-                Positioned(
-                  top: 15,
-                  right: 32,
-                  child: AnimatedBuilder(
-                    animation: _starAnim,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, _starAnim.value),
-                      child: child,
-                    ),
-                    child: Image.asset(
-                      'assets/images/talent_match_star.png',
-                      width: 50,
-                      height: 50,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                  // 3D Star — floating on upper right
+                  Positioned(
+                    top: 15,
+                    right: 32,
+                    child: AnimatedBuilder(
+                      animation: _starAnim,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(0, _starAnim.value),
+                        child: child,
+                      ),
+                      child: Image.asset(
+                        'assets/images/talent_match_star.webp',
+                        width: 50,
+                        height: 50,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
                     ),
                   ),
-                ),
 
-                // 3D Briefcase — centered and floating smoothly
-                Center(
-                  child: AnimatedBuilder(
-                    animation: _floatAnim,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, _floatAnim.value),
-                      child: child,
-                    ),
-                    child: Image.asset(
-                      'assets/images/talent_match_briefcase.png',
-                      width: 185,
-                      height: 155,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                  // 3D Briefcase — centered and floating smoothly
+                  Center(
+                    child: AnimatedBuilder(
+                      animation: _floatAnim,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(0, _floatAnim.value),
+                        child: child,
+                      ),
+                      child: Image.asset(
+                        'assets/images/talent_match_briefcase.webp',
+                        width: 185,
+                        height: 155,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
 
         const SizedBox(height: 12),
 
@@ -805,6 +816,9 @@ class _RegisterScreenState extends State<RegisterScreen>
           prefixIcon: Icons.lock_outline_rounded,
           obscureText: _obscurePassword,
           suffixIcon: IconButton(
+            tooltip: _obscurePassword
+                ? (l10n?.localeName.startsWith('en') == true ? 'Show password' : 'Mostrar contraseña')
+                : (l10n?.localeName.startsWith('en') == true ? 'Hide password' : 'Ocultar contraseña'),
             icon: Icon(
               _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
               color: kMuted,
@@ -829,6 +843,9 @@ class _RegisterScreenState extends State<RegisterScreen>
           prefixIcon: Icons.lock_outline_rounded,
           obscureText: _obscureConfirm,
           suffixIcon: IconButton(
+            tooltip: _obscureConfirm
+                ? (l10n?.localeName.startsWith('en') == true ? 'Show password confirmation' : 'Mostrar confirmación de contraseña')
+                : (l10n?.localeName.startsWith('en') == true ? 'Hide password confirmation' : 'Ocultar confirmación de contraseña'),
             icon: Icon(
               _obscureConfirm ? Icons.visibility_off_outlined : Icons.visibility_outlined,
               color: kMuted,
@@ -1290,8 +1307,8 @@ class _RegisterScreenState extends State<RegisterScreen>
     final isLastStep = (_isCompany && _step == 1) || (!_isCompany && _step == 2);
     final label = isLastStep ? 'Crear cuenta' : 'Continuar';
 
-    return SizedBox(
-      height: 52,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: auth.loading ? null : const LinearGradient(
@@ -1327,13 +1344,16 @@ class _RegisterScreenState extends State<RegisterScreen>
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
+                    Flexible(
+                      child: Text(
                       label,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: kWhite,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
+                    ),
                     ),
                     const SizedBox(width: 8),
                     const Icon(Icons.arrow_forward_rounded, color: kWhite, size: 18),
@@ -1351,12 +1371,15 @@ class _RegisterScreenState extends State<RegisterScreen>
     return Row(
       children: [
         Expanded(child: Divider(color: kNavy.withValues(alpha: 0.1))),
-        Padding(
+        Flexible(
+          child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Text(
             l10n?.registerOrWith ?? 'O regístrate con',
+            textAlign: TextAlign.center,
             style: const TextStyle(color: kMuted, fontSize: 12),
           ),
+        ),
         ),
         Expanded(child: Divider(color: kNavy.withValues(alpha: 0.1))),
       ],
@@ -1367,21 +1390,17 @@ class _RegisterScreenState extends State<RegisterScreen>
   // SOCIAL BUTTONS
   // ──────────────────────────────────────
   Widget _buildSocialButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: SocialAuthButton(
+    return SocialAuthOptions(
+      buttons: [
+        SocialAuthButton(
             iconWidget: const GoogleGLogo(size: 16),
             label: 'Google',
             onTap: () => _launchRegisterSocialOAuth(
               provider: 'google',
               providerName: 'Google',
             ),
-          ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: SocialAuthButton(
+        SocialAuthButton(
             iconWidget: const FaIcon(
               FontAwesomeIcons.linkedin,
               color: Color(0xFF0077B5),
@@ -1392,11 +1411,8 @@ class _RegisterScreenState extends State<RegisterScreen>
               provider: 'linkedin',
               providerName: 'LinkedIn',
             ),
-          ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: SocialAuthButton(
+        SocialAuthButton(
             iconWidget: const FaIcon(
               FontAwesomeIcons.facebook,
               color: Color(0xFF1877F2),
@@ -1407,7 +1423,6 @@ class _RegisterScreenState extends State<RegisterScreen>
               provider: 'facebook',
               providerName: 'Facebook',
             ),
-          ),
         ),
       ],
     );
@@ -1536,14 +1551,15 @@ class _RegisterScreenState extends State<RegisterScreen>
           ],
         ),
         const SizedBox(height: 8),
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+        const Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Icon(Icons.lock_outline, size: 12, color: kMuted),
             SizedBox(width: 4),
             Text(
               'Tu talento, en un espacio seguro.',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: kMuted),
             ),
           ],

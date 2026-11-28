@@ -63,5 +63,12 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
-    - assets/images/
+    - assets/images/logo.webp
+    - assets/images/talent_match_3d_chains.webp
+    - assets/images/talent_match_star.webp
+    - assets/images/talent_match_briefcase.webp
+    - assets/images/explore_3d_lupa_hd.webp
+    - assets/images/explore_3d_magnifier.webp
+    - assets/images/home_3d_composition.webp
+    - assets/images/home_3d_composition_open.webp
     - assets/lottie/

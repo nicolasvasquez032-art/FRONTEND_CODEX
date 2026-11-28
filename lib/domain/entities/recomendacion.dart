@@ -6,6 +6,7 @@ class Recomendacion {
   final String vacanteId;
   final String titulo;
   final String empresaId;
+  final String? empresaNombre;
   final double scoreSimilitud;
   final String explicacion;
   final String? descripcion;
@@ -19,6 +20,7 @@ class Recomendacion {
     required this.vacanteId,
     required this.titulo,
     required this.empresaId,
+    this.empresaNombre,
     required this.scoreSimilitud,
     required this.explicacion,
     this.descripcion,
