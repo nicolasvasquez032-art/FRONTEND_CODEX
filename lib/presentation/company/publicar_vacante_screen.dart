@@ -1,13 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../domain/entities/vacante.dart';
 import '../shared/providers/vacantes_provider.dart';
 import '../shared/widgets/colombia_location_picker.dart';
-import 'package:flutter/services.dart';
 
 class PublicarVacanteScreen extends StatefulWidget {
   final VoidCallback? onPublished;
-  const PublicarVacanteScreen({super.key, this.onPublished});
+  final Vacante? vacanteEditar;
+  const PublicarVacanteScreen({super.key, this.onPublished, this.vacanteEditar});
+
+  static List<String> splitRequisitos(String raw) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final part in raw.split(RegExp(r'[,\n;•]+'))) {
+      final cleaned = part.trim();
+      if (cleaned.isNotEmpty && seen.add(cleaned.toLowerCase())) {
+        result.add(cleaned);
+      }
+    }
+    return result;
+  }
 
   @override
   State<PublicarVacanteScreen> createState() => _PublicarVacanteScreenState();
@@ -30,6 +44,44 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
     'Tecnología', 'Diseño', 'Marketing', 'Ventas', 'Recursos Humanos', 'Finanzas', 'Otro'
   ];
 
+  bool get _isEditing => widget.vacanteEditar != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final editing = widget.vacanteEditar;
+    if (editing != null) {
+      _tituloCtrl.text = editing.titulo;
+      var rawDesc = editing.descripcion;
+      final currencyMatch = RegExp(
+        r'\n\n\*Salario expresado en (COP|USD|EUR|MXN)\*$',
+      ).firstMatch(rawDesc);
+      if (currencyMatch != null) {
+        _monedaSeleccionada = currencyMatch.group(1) ?? 'COP';
+        rawDesc = rawDesc.substring(0, currencyMatch.start);
+      }
+      _descripcionCtrl.text = rawDesc;
+      _requisitosCtrl.text = editing.requisitos.join(', ');
+      _ubicacionCtrl.text = editing.ubicacion;
+      if (editing.categoria != null && _categorias.contains(editing.categoria)) {
+        _categoriaSeleccionada = editing.categoria!;
+      }
+      if (editing.salarioMin != null) {
+        _salarioMinCtrl.text = _formatThousands(editing.salarioMin!.round());
+      }
+      if (editing.salarioMax != null) {
+        _salarioMaxCtrl.text = _formatThousands(editing.salarioMax!.round());
+      }
+    }
+  }
+
+  static String _formatThousands(int value) {
+    return value.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]}.',
+    );
+  }
+
   @override
   void dispose() {
     _tituloCtrl.dispose();
@@ -50,23 +102,50 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
         : '${_descripcionCtrl.text.trim()}\n\n*Salario expresado en $_monedaSeleccionada*';
 
     // El backend espera una lista de strings para requisitos
-    final requisitosList = [_requisitosCtrl.text.trim()];
+    final requisitosList = PublicarVacanteScreen.splitRequisitos(_requisitosCtrl.text);
 
-    final success = await provider.publicarVacante(
-      titulo: _tituloCtrl.text.trim(),
-      descripcion: descripcionFinal,
-      requisitos: requisitosList,
-      ubicacion: _ubicacionCtrl.text.trim(),
-      categoria: _categoriaSeleccionada,
-      salarioMin: double.tryParse(_salarioMinCtrl.text.replaceAll('.', '')),
-      salarioMax: double.tryParse(_salarioMaxCtrl.text.replaceAll('.', '')),
-    );
+    final salarioMin = double.tryParse(_salarioMinCtrl.text.replaceAll('.', ''));
+    final salarioMax = double.tryParse(_salarioMaxCtrl.text.replaceAll('.', ''));
+
+    final bool success;
+    if (_isEditing) {
+      success = await provider.actualizarVacante(
+        id: widget.vacanteEditar!.id,
+        titulo: _tituloCtrl.text.trim(),
+        descripcion: descripcionFinal,
+        requisitos: requisitosList,
+        ubicacion: _ubicacionCtrl.text.trim(),
+        categoria: _categoriaSeleccionada,
+        salarioMin: salarioMin,
+        salarioMax: salarioMax,
+      );
+    } else {
+      success = await provider.publicarVacante(
+        titulo: _tituloCtrl.text.trim(),
+        descripcion: descripcionFinal,
+        requisitos: requisitosList,
+        ubicacion: _ubicacionCtrl.text.trim(),
+        categoria: _categoriaSeleccionada,
+        salarioMin: salarioMin,
+        salarioMax: salarioMax,
+      );
+    }
 
     if (mounted) {
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('¡Vacante publicada exitosamente!'), backgroundColor: Colors.green),
+          SnackBar(
+            content: Text(
+              _isEditing ? '¡Vacante actualizada exitosamente!' : '¡Vacante publicada exitosamente!',
+            ),
+            backgroundColor: Colors.green,
+          ),
         );
+        if (_isEditing) {
+          widget.onPublished?.call();
+          Navigator.pop(context, true);
+          return;
+        }
         // Limpiar el formulario
         _formKey.currentState!.reset();
         _tituloCtrl.clear();
@@ -82,7 +161,7 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
         widget.onPublished?.call();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(provider.error ?? 'Error al publicar la vacante')),
+          SnackBar(content: Text(provider.error ?? 'Error al guardar la vacante')),
         );
       }
     }
@@ -95,7 +174,10 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
-        title: const Text('Crear nueva vacante', style: TextStyle(color: kNavy, fontWeight: FontWeight.w800, fontSize: 20)),
+        title: Text(
+          _isEditing ? 'Editar vacante' : 'Crear nueva vacante',
+          style: const TextStyle(color: kNavy, fontWeight: FontWeight.w800, fontSize: 20),
+        ),
         backgroundColor: kBg,
         elevation: 0,
         centerTitle: false,
@@ -154,7 +236,7 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
                 _buildField(
                   controller: _requisitosCtrl,
                   label: 'Requisitos técnicos y habilidades',
-                  hint: 'Menciona lenguajes, años de experiencia, etc.',
+                  hint: 'Separa cada requisito con coma o salto de línea (ej. Python, SQL, FastAPI)',
                   icon: Icons.list_alt_outlined,
                   maxLines: 3,
                   validator: (v) => v!.isEmpty ? 'Requerido' : null,
@@ -213,7 +295,10 @@ class _PublicarVacanteScreenState extends State<PublicarVacanteScreen> {
                       onPressed: loading ? null : _submit,
                       child: loading 
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: kBlue, strokeWidth: 2))
-                        : const Text('Publicar Vacante', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                        : Text(
+                            _isEditing ? 'Guardar Cambios' : 'Publicar Vacante',
+                            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
                     ),
                   ),
                 ),

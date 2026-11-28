@@ -10,7 +10,7 @@ class DisplayJob {
   final String initialLetter;
   final String location;
   final String category;
-  final int matchScore;
+  final int? matchScore;
   final String timeAgo;
   final String salary;
   final Vacante vacante;
@@ -33,7 +33,8 @@ class DisplayJob {
   factory DisplayJob.fromVacante({
     required Vacante v,
     required bool isEs,
-    int customMatch = 85,
+    int? customMatch,
+    bool showDate = true,
     Recomendacion? rec,
   }) {
     // Determina inicial para el avatar
@@ -42,32 +43,21 @@ class DisplayJob {
       initial = v.titulo.trim()[0].toUpperCase();
     }
 
-    // Modalidad / Ubicación
-    String loc = v.ubicacionLocalized(isEs);
-    if (loc.isEmpty) {
-      loc = isEs ? 'Remoto' : 'Remote';
-    }
-
-    // Categoría
-    String cat = v.categoriaLocalized(isEs) ?? v.categoria ?? 'Backend';
-    if (cat.isEmpty) cat = 'Backend';
-
-    // Salario adaptativo
-    String sal = v.salarioDisplayLocalized(isEs);
-    if (sal.contains('convenir') || sal.contains('negotiable')) {
-      sal = isEs ? '\$ 3.000 – \$ 5.000 COP' : '\$3,000 – \$5,000 USD';
-    }
+    final location = v.ubicacionLocalized(isEs);
+    final category = v.categoriaLocalized(isEs);
 
     return DisplayJob(
       id: v.id,
       title: v.tituloLocalized(isEs),
-      company: isEs ? 'Empresa Confidencial' : 'Confidential Company',
+      company: (rec?.empresaNombre?.trim().isNotEmpty ?? false)
+          ? rec!.empresaNombre!.trim()
+          : v.empresaDisplayLocalized(isEs),
       initialLetter: initial,
-      location: loc,
-      category: cat,
+      location: location.isEmpty ? (isEs ? 'Ubicación no publicada' : 'Location not listed') : location,
+      category: category ?? (isEs ? 'Sin categoría' : 'No category'),
       matchScore: customMatch,
-      timeAgo: v.tiempoRelativoLocalized(isEs),
-      salary: sal,
+      timeAgo: showDate ? v.tiempoRelativoLocalized(isEs) : (isEs ? 'Fecha no publicada' : 'Date not listed'),
+      salary: v.salarioDisplayLocalized(isEs),
       vacante: v,
       recomendacion: rec,
     );

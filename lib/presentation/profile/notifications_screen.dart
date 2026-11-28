@@ -12,12 +12,15 @@ import '../../domain/entities/notificacion.dart';
 import '../applications/applications_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../chat/chat_screen.dart';
+import '../company/candidatos_vacante_screen.dart';
 import '../company/mis_vacantes_screen.dart';
 import '../explore/explore_screen.dart';
+import '../job_detail/job_detail_screen.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/chat_provider.dart';
 import '../shared/providers/locale_provider.dart';
 import '../shared/providers/notificaciones_provider.dart';
+import '../shared/providers/vacantes_provider.dart';
 import '../shared/widgets/app_toast.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -317,8 +320,26 @@ class _NotificationCard extends StatelessWidget {
 
       if (!context.mounted) return;
 
+      final metaRoomId = notificacion.metadata?['room_id']?.toString().trim();
+      final isEs = context.read<LocaleProvider>().isSpanish;
+      if (metaRoomId != null && metaRoomId.isNotEmpty) {
+        final matchingRoom = chatProv.rooms.where((r) => r.id == metaRoomId).firstOrNull;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(
+              roomId: metaRoomId,
+              otherUserName: matchingRoom?.otherUserName ??
+                  (isEs ? 'Conversación' : 'Conversation'),
+              otherUserRole: matchingRoom?.otherUserRole ?? '',
+            ),
+          ),
+        );
+        return;
+      }
+
       if (chatProv.rooms.isNotEmpty) {
-        // Buscar la sala del interlocutor correspondiente o usar la primera/más reciente
+        // Fallback para notificaciones históricas sin metadata estructurada
         ChatRoomItem targetRoom = chatProv.rooms.first;
         for (final r in chatProv.rooms) {
           if (notificacion.mensaje.toLowerCase().contains(r.otherUserName.toLowerCase()) ||
@@ -353,8 +374,10 @@ class _NotificationCard extends StatelessWidget {
     if (tipo.contains('postulacion')) {
       final isCompany = context.read<AuthProvider>().session?.isCompany == true;
       if (isCompany) {
-        final candMatch = RegExp(r'\[CANDIDATO_ID:([^\]]+)\]').firstMatch(notificacion.mensaje);
-        final candId = candMatch?.group(1);
+        final candId = notificacion.metadata?['candidato_id']?.toString().trim() ??
+            RegExp(r'\[CANDIDATO_ID:([^\]]+)\]').firstMatch(notificacion.mensaje)?.group(1);
+        final vacanteId = notificacion.metadata?['vacante_id']?.toString().trim() ??
+            RegExp(r'\[VACANTE_ID:([^\]]+)\]').firstMatch(notificacion.mensaje)?.group(1);
         final isEs = context.read<LocaleProvider>().isSpanish;
 
         showModalBottomSheet(
@@ -450,12 +473,30 @@ class _NotificationCard extends StatelessWidget {
                     width: double.infinity,
                     height: 50,
                     child: OutlinedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.pop(ctx);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const MisVacantesScreen()),
-                        );
+                        if (vacanteId != null && vacanteId.isNotEmpty) {
+                          final vacProv = context.read<VacantesProvider>();
+                          final vacante = vacProv.companyJobs
+                                  .where((v) => v.id == vacanteId)
+                                  .firstOrNull ??
+                              await vacProv.getVacanteDetalle(vacanteId);
+                          if (vacante != null && context.mounted) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => CandidatosVacanteScreen(vacante: vacante),
+                              ),
+                            );
+                            return;
+                          }
+                        }
+                        if (context.mounted) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const MisVacantesScreen()),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.work_outline_rounded, size: 20, color: kNavy),
                       label: Text(
@@ -485,14 +526,27 @@ class _NotificationCard extends StatelessWidget {
       return;
     }
 
-    // 3. Notificaciones de vacantes o recomendaciones -> Ir a Explorar
+    // 3. Notificaciones de vacantes o recomendaciones -> Abrir detalle directo si hay metadata o ir a Explorar
     if (tipo.contains('vacante') || tipo.contains('recomendacion')) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const ExploreScreen(),
-        ),
-      );
+      final vacanteId = notificacion.metadata?['vacante_id']?.toString().trim();
+      if (vacanteId != null && vacanteId.isNotEmpty) {
+        final vacante = await context.read<VacantesProvider>().getVacanteDetalle(vacanteId);
+        if (vacante != null && context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => JobDetailScreen(vacante: vacante)),
+          );
+          return;
+        }
+      }
+      if (context.mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const ExploreScreen(),
+          ),
+        );
+      }
       return;
     }
   }

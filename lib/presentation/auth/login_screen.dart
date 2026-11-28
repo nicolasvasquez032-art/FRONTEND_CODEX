@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -44,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
+  bool _rememberMe = true;
 
   // Controlador para la flotación suave de 8 segundos de los elementos decorativos
   late final AnimationController _floatCtrl;
@@ -51,6 +54,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
+    _loadSavedEmail();
     _floatCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 8),
@@ -95,6 +99,22 @@ class _LoginScreenState extends State<LoginScreen>
 
   Timer? _oauthPollTimer;
 
+  Future<void> _loadSavedEmail() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rememberMe = prefs.getBool('remember_me') ?? true;
+      final savedEmail = prefs.getString('saved_email') ?? '';
+      if (mounted) {
+        setState(() {
+          _rememberMe = rememberMe;
+          if (rememberMe && savedEmail.isNotEmpty) {
+            _emailCtrl.text = savedEmail;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _oauthPollTimer?.cancel();
@@ -107,7 +127,22 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    await auth.login(_emailCtrl.text.trim(), _passwordCtrl.text);
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+
+    try {
+      TextInput.finishAutofillContext();
+      final prefs = await SharedPreferences.getInstance();
+      if (_rememberMe) {
+        await prefs.setBool('remember_me', true);
+        await prefs.setString('saved_email', email);
+      } else {
+        await prefs.setBool('remember_me', false);
+        await prefs.remove('saved_email');
+      }
+    } catch (_) {}
+
+    await auth.login(email, password);
     if (mounted && auth.error != null) {
       AppToast.error(context, auth.error!);
     }
@@ -240,62 +275,67 @@ class _LoginScreenState extends State<LoginScreen>
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Barra Superior: Logo TalentMatch y Selector de Idioma ──
-                  _buildTopBar(context, isEs, localeProvider),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // ── Barra Superior: Logo TalentMatch y Selector de Idioma ──
+                      _buildTopBar(context, isEs, localeProvider),
 
-                  const SizedBox(height: 2),
+                      const SizedBox(height: 2),
 
-                  // ── Hero Decorativo 3D con Flotación Suave de 8 Segundos ──
-                  FloatingHeroDecor(
-                    floatAnimation: _floatCtrl,
-                    disableAnimations: disableAnimations,
+                      // ── Hero Decorativo 3D con Flotación Suave de 8 Segundos ──
+                      FloatingHeroDecor(
+                        floatAnimation: _floatCtrl,
+                        disableAnimations: disableAnimations,
+                      ),
+
+                      const SizedBox(height: 6),
+
+                      // ── Titulares Principales ──
+                      Text(
+                        isEs
+                            ? 'Tu talento merece\nun gran empleo.'
+                            : 'Your talent deserves\na great career.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                          height: 1.15,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        isEs
+                            ? 'Conecta con tu próxima oportunidad.'
+                            : 'Connect with your next opportunity.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: subtitleColor,
+                          letterSpacing: -0.1,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // ── Tarjeta Glassmórfica Estática del Formulario ──
+                      _buildGlassFormCard(context, auth, isEs),
+
+                      const SizedBox(height: 14),
+
+                      // ── Pie de Página: Registro ──
+                      _buildFooter(context, isEs),
+
+                      const SizedBox(height: 16),
+                    ],
                   ),
-
-                  const SizedBox(height: 6),
-
-                  // ── Titulares Principales ──
-                  Text(
-                    isEs
-                        ? 'Tu talento merece\nun gran empleo.'
-                        : 'Your talent deserves\na great career.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: titleColor,
-                      height: 1.15,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    isEs
-                        ? 'Conecta con tu próxima oportunidad.'
-                        : 'Connect with your next opportunity.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      color: subtitleColor,
-                      letterSpacing: -0.1,
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // ── Tarjeta Glassmórfica Estática del Formulario ──
-                  _buildGlassFormCard(context, auth, isEs),
-
-                  const SizedBox(height: 14),
-
-                  // ── Pie de Página: Registro ──
-                  _buildFooter(context, isEs),
-
-                  const SizedBox(height: 16),
-                ],
+                ),
               ),
             ),
           ),
@@ -312,8 +352,10 @@ class _LoginScreenState extends State<LoginScreen>
   ) {
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 6,
         children: [
           // Logo TalentMatch oficial
           const BrandFull(iconSize: 36),
@@ -371,7 +413,8 @@ class _LoginScreenState extends State<LoginScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
+                    Expanded(
+                      child: Text(
                       isEs ? 'Iniciar sesión' : 'Sign In',
                       style: const TextStyle(
                         fontSize: 18,
@@ -380,6 +423,8 @@ class _LoginScreenState extends State<LoginScreen>
                         letterSpacing: -0.2,
                       ),
                     ),
+                    ),
+                    const SizedBox(width: 8),
                     const Icon(
                       Icons.lock_outline_rounded,
                       size: 19,
@@ -566,6 +611,9 @@ class _LoginScreenState extends State<LoginScreen>
                         : 'Enter your password',
                     prefixIcon: Icons.lock_outline_rounded,
                     suffixIcon: IconButton(
+                      tooltip: _obscure
+                          ? (isEs ? 'Mostrar contraseña' : 'Show password')
+                          : (isEs ? 'Ocultar contraseña' : 'Hide password'),
                       icon: Icon(
                         _obscure
                             ? Icons.visibility_off_outlined
@@ -580,32 +628,65 @@ class _LoginScreenState extends State<LoginScreen>
 
                 const SizedBox(height: 6),
 
-                // ── Enlace: ¿Olvidaste tu contraseña? ──
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ForgotPasswordScreen(),
-                        ),
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        isEs
-                            ? '¿Olvidaste tu contraseña?'
-                            : 'Forgot your password?',
-                        style: const TextStyle(
-                          color: kBlue,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                // ── Fila: Recordarme & ¿Olvidaste tu contraseña? ──
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // Opción: Recordarme
+                    InkWell(
+                      onTap: () => setState(() => _rememberMe = !_rememberMe),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: Checkbox(
+                                value: _rememberMe,
+                                onChanged: (val) => setState(() => _rememberMe = val ?? false),
+                                activeColor: kBlue,
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                side: const BorderSide(color: Color(0xFFCBD5E1), width: 1.4),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isEs ? 'Recordarme' : 'Remember me',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF475569),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+
+                    // Enlace: ¿Olvidaste tu contraseña?
+                    TextButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ForgotPasswordScreen(),
+                          ),
+                        );
+                      },
+                      child: Text(
+                        isEs ? '¿Olvidaste tu contraseña?' : 'Forgot your password?',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 14),
@@ -666,16 +747,19 @@ class _LoginScreenState extends State<LoginScreen>
                         thickness: 1,
                       ),
                     ),
-                    Padding(
+                    Flexible(
+                      child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Text(
                         isEs ? 'o continúa con' : 'or continue with',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Color(0xFF94A3B8),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                    ),
                     ),
                     const Expanded(
                       child: Divider(
@@ -689,23 +773,19 @@ class _LoginScreenState extends State<LoginScreen>
                 const SizedBox(height: 14),
 
                 // ── Botones de Autenticación Social (Google, LinkedIn y Facebook) ──
-                Row(
-                  children: [
+                SocialAuthOptions(
+                  buttons: [
                     // Botón Google
-                    Expanded(
-                      child: SocialAuthButton(
+                    SocialAuthButton(
                         onTap: () => _launchSocialOAuth(
                           provider: 'google',
                           providerName: 'Google',
                         ),
                         iconWidget: const GoogleGLogo(size: 16),
                         label: 'Google',
-                      ),
                     ),
-                    const SizedBox(width: 8),
                     // Botón LinkedIn
-                    Expanded(
-                      child: SocialAuthButton(
+                    SocialAuthButton(
                         onTap: () => _launchSocialOAuth(
                           provider: 'linkedin',
                           providerName: 'LinkedIn',
@@ -716,12 +796,9 @@ class _LoginScreenState extends State<LoginScreen>
                           size: 15,
                         ),
                         label: 'LinkedIn',
-                      ),
                     ),
-                    const SizedBox(width: 8),
                     // Botón Facebook
-                    Expanded(
-                      child: SocialAuthButton(
+                    SocialAuthButton(
                         onTap: () => _launchSocialOAuth(
                           provider: 'facebook',
                           providerName: 'Facebook',
@@ -732,7 +809,6 @@ class _LoginScreenState extends State<LoginScreen>
                           size: 15,
                         ),
                         label: 'Facebook',
-                      ),
                     ),
                   ],
                 ),

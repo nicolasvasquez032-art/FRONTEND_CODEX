@@ -99,4 +99,17 @@ void main() {
     expect(find.text('PASO 1 DE 2'), findsOneWidget);
     expect(find.text('Nombre completo'), findsNothing);
   });
+  testWidgets('el registro móvil permite continuar con texto ampliado', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(createTestWidget());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byTooltip('Mostrar contraseña'), findsOneWidget);
+    await tester.ensureVisible(find.text('Continuar'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+  });
+
 }

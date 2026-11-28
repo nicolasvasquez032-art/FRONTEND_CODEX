@@ -93,7 +93,7 @@ class _TalentMatchAppState extends State<TalentMatchApp> {
     _storage = SecureStorage();
     _apiClient = ApiClient(_storage);
     _authRepo = AuthRepositoryImpl(_apiClient, _storage);
-    _authProvider = AuthProvider(_authRepo);
+    _authProvider = AuthProvider(_authRepo, apiClient: _apiClient);
 
     final vacanteRepo = VacanteRepositoryImpl(_apiClient);
     final postulacionRepo = PostulacionRepositoryImpl(_apiClient);
@@ -118,6 +118,7 @@ class _TalentMatchAppState extends State<TalentMatchApp> {
 
     // Conectar reseteo atómico de todos los providers en memoria
     AuthProvider.onSessionReset = () {
+      _vacantesProvider.resetCompanyJobs();
       _perfilProvider.limpiar();
       _postulacionesProvider.limpiar();
       _notificacionesProvider.limpiar();
@@ -168,20 +169,6 @@ class _TalentMatchAppState extends State<TalentMatchApp> {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             navigatorObservers: [SentryNavigatorObserver()],
-            builder: (context, widget) {
-              final mediaQuery = MediaQuery.of(context);
-              return MediaQuery(
-                // Limita el factor de escala de fuente entre 0.85 y 1.15x
-                // para mantener accesibilidad sin desbordar layouts en pantallas pequeñas
-                data: mediaQuery.copyWith(
-                  textScaler: mediaQuery.textScaler.clamp(
-                    minScaleFactor: 0.85,
-                    maxScaleFactor: 1.15,
-                  ),
-                ),
-                child: widget ?? const SizedBox.shrink(),
-              );
-            },
             home: child,
           );
         },

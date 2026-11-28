@@ -328,7 +328,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get profileStatsApplications => 'Postulaciones';
 
   @override
-  String get profileStatsViews => 'Vistas';
+  String get profileStatsViews => 'Entrevistas';
 
   @override
   String get profilePersonalData => 'Datos Personales';

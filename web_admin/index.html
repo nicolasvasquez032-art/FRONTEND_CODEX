@@ -40,6 +40,7 @@
     .badge-activa { background-color: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
     .badge-pausada { background-color: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
     .badge-cerrada { background-color: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .badge-bloqueada { background-color: rgba(139, 92, 246, 0.18); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.35); }
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
@@ -570,9 +571,10 @@
         const res = await authFetch(`${API_BASE}/admin/metricas/tiempo-contratacion`);
         if (!res.ok) return;
         const data = await res.json();
-        const dias = data.tiempo_promedio_dias !== null && data.tiempo_promedio_dias !== undefined
+        const hasTiempo = data.tiempo_promedio_dias !== null && data.tiempo_promedio_dias !== undefined;
+        const dias = hasTiempo
           ? `${Number(data.tiempo_promedio_dias).toFixed(1)} días`
-          : '14.5 días';
+          : 'Sin datos';
         document.getElementById('kpi-tiempo').innerText = dias;
       } catch (e) {
         console.error(e);
@@ -584,11 +586,10 @@
         const res = await authFetch(`${API_BASE}/admin/metricas/efectividad-recomendacion`);
         if (!res.ok) return;
         const data = await res.json();
-        const pct = (data.efectividad_porcentaje !== null && data.efectividad_porcentaje !== undefined)
-          ? Number(data.efectividad_porcentaje).toFixed(1)
-          : '94.2';
-        document.getElementById('kpi-efectividad-val').innerText = `${pct}%`;
-        renderChartEfectividad(Number(pct));
+        const hasEfectividad = data.efectividad_porcentaje !== null && data.efectividad_porcentaje !== undefined;
+        const pct = hasEfectividad ? Number(data.efectividad_porcentaje).toFixed(1) : null;
+        document.getElementById('kpi-efectividad-val').innerText = pct !== null ? `${pct}%` : 'Sin datos';
+        renderChartEfectividad(pct !== null ? Number(pct) : 0);
       } catch (e) {
         console.error(e);
       }
@@ -607,8 +608,8 @@
 
     function renderChartSectores(data) {
       const ctx = document.getElementById('chartSectores').getContext('2d');
-      const labels = data.map(d => d.sector || 'General');
-      const counts = data.map(d => d.cantidad || 0);
+      const labels = data.map(d => d.categoria || d.sector || 'General');
+      const counts = data.map(d => d.total_vacantes ?? d.cantidad ?? 0);
 
       if (chartSectoresInstance) {
         chartSectoresInstance.destroy();
@@ -684,7 +685,7 @@
 
     async function loadVacantes() {
       try {
-        const res = await fetch(`${API_BASE}/vacantes?limite=50`);
+        const res = await authFetch(`${API_BASE}/admin/vacantes?limit=50`);
         if (!res.ok) return;
         allVacantes = await res.json();
         renderVacantes(allVacantes);
@@ -711,7 +712,11 @@
       }
 
       tbody.innerHTML = vacantes.map(v => {
-        const badgeClass = v.estado === 'activa' ? 'badge-activa' : (v.estado === 'pausada' ? 'badge-pausada' : 'badge-cerrada');
+        const badgeClass = v.estado === 'activa'
+          ? 'badge-activa'
+          : (v.estado === 'pausada'
+            ? 'badge-pausada'
+            : (v.estado === 'bloqueada' ? 'badge-bloqueada' : 'badge-cerrada'));
         const salario = (v.salario_min && v.salario_max) 
           ? `$${Number(v.salario_min).toLocaleString()} - $${Number(v.salario_max).toLocaleString()}`
           : 'A convenir';
@@ -749,6 +754,10 @@
                 <button onclick="cambiarEstado('${v.id}', 'cerrada')" title="Cerrar vacante"
                         class="px-2 py-1 rounded-md text-[11px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-all ${v.estado === 'cerrada' ? 'opacity-30 pointer-events-none' : ''}">
                   <i class="fa-solid fa-xmark mr-1"></i> Cerrar
+                </button>
+                <button onclick="cambiarEstado('${v.id}', 'bloqueada')" title="Bloquear vacante"
+                        class="px-2 py-1 rounded-md text-[11px] font-medium bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 border border-violet-500/30 transition-all ${v.estado === 'bloqueada' ? 'opacity-30 pointer-events-none' : ''}">
+                  <i class="fa-solid fa-ban mr-1"></i> Bloquear
                 </button>
               </div>
             </td>

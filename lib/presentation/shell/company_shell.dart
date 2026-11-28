@@ -22,15 +22,33 @@ class CompanyShell extends StatefulWidget {
 class _CompanyShellState extends State<CompanyShell> {
   int _currentIndex = 0;
   late final List<Widget> _pages;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshPremium);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPremium());
     _pages = [
       const MisVacantesScreen(),
       PublicarVacanteScreen(onPublished: () => setState(() => _currentIndex = 0)),
       const CompanyProfileScreen(),
     ];
+  }
+
+  void _refreshPremium() {
+    if (!mounted) return;
+    context.read<AuthProvider>().refreshCompanyPremium();
+    final vacancies = context.read<VacantesProvider>();
+    if (vacancies.companySummary != null && !vacancies.companyLoading) {
+      vacancies.loadCompanyJobs();
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override
@@ -104,11 +122,8 @@ class _CompanyShellState extends State<CompanyShell> {
                       selectedIcon: Icons.add_circle_rounded,
                       unselectedIcon: Icons.add_circle_outline_rounded,
                       onTap: () {
-                        final session = context.read<AuthProvider>().session;
-                        final vacantes = context.read<VacantesProvider>().vacantes
-                            .where((v) => v.empresaId == session?.userId).toList();
-                            
-                        if (session != null && !session.isPremium && vacantes.length >= 2) {
+                        final summary = context.read<VacantesProvider>().companySummary;
+                        if (summary?.canPublish == false) {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumSubscriptionScreen()));
                           return;
                         }

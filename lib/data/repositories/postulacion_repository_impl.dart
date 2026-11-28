@@ -51,6 +51,15 @@ class PostulacionRepositoryImpl implements PostulacionRepository {
   }
 
   @override
+  Future<Postulacion> cambiarEstado(String postulacionId, PostulacionEstado estado) async {
+    final raw = await _api.patch(
+      '/postulaciones/$postulacionId/estado',
+      {'estado': estado.name},
+    );
+    return PostulacionModel.fromJson(raw).toEntity();
+  }
+
+  @override
   Future<void> cancelarPostulacion(String postulacionId) async {
     await _api.delete(
       '/postulaciones/$postulacionId',

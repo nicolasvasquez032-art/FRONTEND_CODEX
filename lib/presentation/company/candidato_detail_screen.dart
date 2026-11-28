@@ -5,28 +5,169 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/secure_storage.dart';
+import '../../domain/entities/postulacion.dart';
 import '../chat/chat_screen.dart';
 import '../chat/widgets/schedule_interview_dialog.dart';
 import '../shared/providers/auth_provider.dart';
+import '../shared/providers/locale_provider.dart';
+import '../shared/providers/postulaciones_provider.dart';
 import '../shared/widgets/app_toast.dart';
 import '../shared/widgets/bouncy_tap.dart';
 import '../shared/widgets/match_badge.dart';
 import '../videocall/video_call_screen.dart';
 
-class CandidatoDetailScreen extends StatelessWidget {
+class CandidatoDetailScreen extends StatefulWidget {
   final Map<String, dynamic> candidato;
 
   const CandidatoDetailScreen({super.key, required this.candidato});
 
   @override
-  Widget build(BuildContext context) {
-    final int? matchScore = (candidato['match'] as num?)?.toInt();
-    final List<String> skills = candidato['skills'] is List
-        ? (candidato['skills'] as List).cast<String>()
-        : <String>[];
-    final String heroTag = 'candidato_avatar_${candidato['nombre']}'; // Tag único para la animación Hero
+  State<CandidatoDetailScreen> createState() => _CandidatoDetailScreenState();
+}
 
-    return Scaffold(
+class _CandidatoDetailScreenState extends State<CandidatoDetailScreen> {
+  late PostulacionEstado _estadoActual;
+  bool _isUpdating = false;
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _estadoActual = _resolveInitialEstado();
+  }
+
+  PostulacionEstado _resolveInitialEstado() {
+    final raw = widget.candidato['raw_estado'];
+    if (raw is PostulacionEstado) return raw;
+    final label = (widget.candidato['estado']?.toString() ?? '').toLowerCase();
+    if (label.contains('entrevista')) return PostulacionEstado.entrevista;
+    if (label.contains('contratado')) return PostulacionEstado.contratado;
+    if (label.contains('rechazado') || label.contains('descartado')) {
+      return PostulacionEstado.rechazado;
+    }
+    return PostulacionEstado.postulado;
+  }
+
+  Future<void> _cambiarEstado(PostulacionEstado nuevoEstado, bool isEs) async {
+    if (_isUpdating) return;
+    final postulacionId = widget.candidato['id']?.toString() ?? '';
+    if (postulacionId.isEmpty) {
+      AppToast.error(
+        context,
+        isEs ? 'No se encontró la postulación' : 'Application id missing',
+      );
+      return;
+    }
+
+    if (nuevoEstado == PostulacionEstado.rechazado ||
+        nuevoEstado == PostulacionEstado.contratado) {
+      final isReject = nuevoEstado == PostulacionEstado.rechazado;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            isReject
+                ? (isEs ? 'Descartar Candidato' : 'Reject Candidate')
+                : (isEs ? 'Contratar Candidato' : 'Hire Candidate'),
+          ),
+          content: Text(
+            isReject
+                ? (isEs
+                    ? '¿Confirmas descartar a este candidato de la vacante?'
+                    : 'Confirm rejecting this candidate for the vacancy?')
+                : (isEs
+                    ? '¿Confirmas marcar a este candidato como contratado?'
+                    : 'Confirm marking this candidate as hired?'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isEs ? 'Cancelar' : 'Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                isReject
+                    ? (isEs ? 'Descartar' : 'Reject')
+                    : (isEs ? 'Confirmar' : 'Confirm'),
+                style: TextStyle(
+                  color: isReject ? Colors.redAccent : const Color(0xFF10B981),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+
+    setState(() => _isUpdating = true);
+    final provider = context.read<PostulacionesProvider>();
+    final updated = await provider.cambiarEstado(
+      postulacionId: postulacionId,
+      estado: nuevoEstado,
+    );
+    if (!mounted) return;
+    setState(() => _isUpdating = false);
+
+    if (updated == null) {
+      AppToast.error(
+        context,
+        provider.error ??
+            (isEs ? 'No se pudo actualizar el estado' : 'Could not update status'),
+      );
+      return;
+    }
+
+    setState(() {
+      _estadoActual = updated.estado;
+      _changed = true;
+      widget.candidato['raw_estado'] = updated.estado;
+      widget.candidato['estado'] = updated.estado.label;
+    });
+
+    final msg = switch (updated.estado) {
+      PostulacionEstado.entrevista =>
+        isEs ? 'Candidato pasado a entrevista' : 'Candidate moved to interview',
+      PostulacionEstado.contratado =>
+        isEs ? '¡Candidato contratado!' : 'Candidate marked as hired!',
+      PostulacionEstado.rechazado =>
+        isEs ? 'Candidato descartado' : 'Candidate marked as rejected',
+      PostulacionEstado.postulado =>
+        isEs ? 'Estado actualizado' : 'Status updated',
+    };
+    AppToast.success(context, msg);
+    if (updated.estado == PostulacionEstado.rechazado) {
+      Navigator.pop(context, true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEs = context.watch<LocaleProvider>().isSpanish;
+    final int? matchScore = (widget.candidato['match'] as num?)?.toInt();
+    final List<String> skills = widget.candidato['skills'] is List
+        ? (widget.candidato['skills'] as List).cast<String>()
+        : <String>[];
+    final String nombre = widget.candidato['nombre']?.toString() ?? 'Candidato';
+    final String profesion = widget.candidato['profesion']?.toString() ?? '';
+    final String rawAbout = widget.candidato['about_me']?.toString().trim() ?? '';
+    final String aboutText = rawAbout.isNotEmpty
+        ? rawAbout
+        : (isEs
+            ? 'Este candidato aún no ha agregado una biografía profesional.'
+            : 'This candidate has not added a professional bio yet.');
+    final String heroTag = 'candidato_avatar_$nombre'; // Tag único para la animación Hero
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          Navigator.pop(context, _changed);
+        }
+      },
+      child: Scaffold(
       backgroundColor: kBg,
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
@@ -48,14 +189,14 @@ class CandidatoDetailScreen extends StatelessWidget {
                   Hero(
                     tag: heroTag,
                     child: Image.network(
-                      candidato['imagen'],
+                      widget.candidato['imagen']?.toString() ?? '',
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
                       errorBuilder: (context, _, _) => Container(
                         color: kBlue,
                         alignment: Alignment.center,
                         child: Text(
-                          candidato['nombre'][0],
+                          nombre.isNotEmpty ? nombre[0] : 'C',
                           style: const TextStyle(color: Colors.white, fontSize: 80, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -89,7 +230,7 @@ class CandidatoDetailScreen extends StatelessWidget {
                       children: [
                         FadeInUp(
                           child: Text(
-                            candidato['nombre'],
+                            nombre,
                             style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, height: 1.1),
                           ),
                         ),
@@ -97,7 +238,7 @@ class CandidatoDetailScreen extends StatelessWidget {
                         FadeInUp(
                           delay: const Duration(milliseconds: 100),
                           child: Text(
-                            candidato['profesion'],
+                            profesion,
                             style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 18, fontWeight: FontWeight.w500),
                           ),
                         ),
@@ -116,7 +257,10 @@ class CandidatoDetailScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                                   ),
-                                  child: const Text('CV en revisión', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  child: Text(
+                                    isEs ? 'CV en revisión' : 'Resume under review',
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
                                 ),
                               const Spacer(),
                               Container(
@@ -126,7 +270,7 @@ class CandidatoDetailScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                                 ),
-                                child: Text(candidato['estado'].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                child: Text(_estadoActual.label.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),
@@ -153,20 +297,30 @@ class CandidatoDetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 10),
-                    const FadeInUp(delay: Duration(milliseconds: 300), child: Text('Acerca del Candidato', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy))),
+                    FadeInUp(
+                      delay: const Duration(milliseconds: 300),
+                      child: Text(
+                        isEs ? 'Acerca del Candidato' : 'About the Candidate',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     FadeInUp(
                       delay: const Duration(milliseconds: 400),
                       child: Text(
-                        'Profesional con gran experiencia en el desarrollo de soluciones a nivel empresarial. '
-                        'Ha demostrado un historial constante de cumplimiento de plazos y adopción de mejores prácticas. '
-                        'Busca integrarse a un equipo dinámico que ofrezca retos arquitectónicos.',
+                        aboutText,
                         style: TextStyle(color: kNavy.withValues(alpha: 0.7), fontSize: 15, height: 1.6),
                       ),
                     ),
                     const SizedBox(height: 30),
                     
-                    const FadeInUp(delay: Duration(milliseconds: 500), child: Text('Habilidades', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy))),
+                    FadeInUp(
+                      delay: const Duration(milliseconds: 500),
+                      child: Text(
+                        isEs ? 'Habilidades' : 'Skills',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kNavy),
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     Wrap(
                       spacing: 8,
@@ -203,7 +357,7 @@ class CandidatoDetailScreen extends StatelessWidget {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
             child: BouncyTap(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(context, _changed),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.35),
@@ -220,7 +374,7 @@ class CandidatoDetailScreen extends StatelessWidget {
       
       // Action Bar inferior
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.9),
           border: Border(
@@ -236,32 +390,85 @@ class CandidatoDetailScreen extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(
-              flex: 1,
-              child: BouncyTap(
-                onPressed: () {
-                  AppToast.info(context, 'Candidato descartado');
-                  Navigator.pop(context);
-                },
-                child: SizedBox(
-                  height: 55,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      AppToast.info(context, 'Candidato descartado');
-                      Navigator.pop(context);
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5), width: 1.8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            if (_estadoActual == PostulacionEstado.postulado ||
+                _estadoActual == PostulacionEstado.entrevista) ...[
+              Expanded(
+                flex: 2,
+                child: BouncyTap(
+                  onPressed: _isUpdating
+                      ? () {}
+                      : () => _cambiarEstado(PostulacionEstado.rechazado, isEs),
+                  child: SizedBox(
+                    height: 55,
+                    child: OutlinedButton(
+                      onPressed: _isUpdating
+                          ? null
+                          : () => _cambiarEstado(PostulacionEstado.rechazado, isEs),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5), width: 1.8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          isEs ? 'Descartar' : 'Reject',
+                          style: const TextStyle(color: Colors.redAccent, fontSize: 14, fontWeight: FontWeight.bold),
+                        ),
+                      ),
                     ),
-                    child: const Text('Descartar', style: TextStyle(color: Colors.redAccent, fontSize: 15, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 16),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: BouncyTap(
+                  onPressed: _isUpdating
+                      ? () {}
+                      : () => _cambiarEstado(
+                            _estadoActual == PostulacionEstado.postulado
+                                ? PostulacionEstado.entrevista
+                                : PostulacionEstado.contratado,
+                            isEs,
+                          ),
+                  child: SizedBox(
+                    height: 55,
+                    child: OutlinedButton(
+                      onPressed: _isUpdating
+                          ? null
+                          : () => _cambiarEstado(
+                                _estadoActual == PostulacionEstado.postulado
+                                    ? PostulacionEstado.entrevista
+                                    : PostulacionEstado.contratado,
+                                isEs,
+                              ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        side: const BorderSide(color: Color(0xFF10B981), width: 1.8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _estadoActual == PostulacionEstado.postulado
+                              ? (isEs ? 'Pasar a Entrevista' : 'To Interview')
+                              : (isEs ? 'Contratar' : 'Hire'),
+                          style: const TextStyle(
+                            color: Color(0xFF10B981),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
-              flex: 2,
+              flex: 3,
               child: BouncyTap(
                 onPressed: () => _mostrarOpcionesEntrevista(context),
                 child: SizedBox(
@@ -269,8 +476,15 @@ class CandidatoDetailScreen extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () => _mostrarOpcionesEntrevista(context),
                     icon: const Icon(Icons.video_call_rounded, size: 22),
-                    label: const Text('Agendar Entrevista', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        isEs ? 'Agendar Entrevista' : 'Schedule Interview',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                     style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       backgroundColor: kBlue,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -282,11 +496,12 @@ class CandidatoDetailScreen extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 
   void _mostrarOpcionesEntrevista(BuildContext context) {
-    final candidateName = candidato['nombre']?.toString() ?? 'Candidato';
+    final candidateName = widget.candidato['nombre']?.toString() ?? 'Candidato';
     final callCode = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
     final meetingUrl = 'https://meet.jit.si/TalentMatch-Entrevista-$callCode#config.prejoinPageEnabled=false';
 
@@ -437,7 +652,7 @@ class CandidatoDetailScreen extends StatelessWidget {
   Future<String?> _resolverRoomId(BuildContext context) async {
     final auth = context.read<AuthProvider>();
     final session = auth.session;
-    final candUserId = candidato['candidato_user_id']?.toString();
+    final candUserId = widget.candidato['candidato_user_id']?.toString();
     if (session == null || candUserId == null || candUserId.isEmpty) return null;
 
     try {
@@ -455,15 +670,15 @@ class CandidatoDetailScreen extends StatelessWidget {
   Future<void> _abrirChat(BuildContext context) async {
     final auth = context.read<AuthProvider>();
     final session = auth.session;
-    final candUserId = candidato['candidato_user_id']?.toString();
-    final candName = candidato['nombre']?.toString() ?? 'Candidato';
+    final candUserId = widget.candidato['candidato_user_id']?.toString();
+    final candName = widget.candidato['nombre']?.toString() ?? 'Candidato';
 
     if (session == null || candUserId == null || candUserId.isEmpty) {
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => ChatScreen(
-            roomId: candidato['id']?.toString() ?? 'room_chat',
+            roomId: widget.candidato['id']?.toString() ?? 'room_chat',
             otherUserName: candName,
             otherUserRole: 'Candidato',
           ),

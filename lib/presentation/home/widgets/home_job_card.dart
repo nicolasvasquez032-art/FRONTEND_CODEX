@@ -307,8 +307,8 @@ class HomeJobCard extends StatelessWidget {
                     ),
                   ),
 
-                  // Badge 3: Match IA
-                  Container(
+                  // Badge de compatibilidad cuando se ha calculado.
+                  if (item.matchScore != null) Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 4.5),
                     decoration: BoxDecoration(

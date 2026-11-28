@@ -15,6 +15,9 @@ abstract class PostulacionRepository {
   /// Lista las postulaciones de una vacante para la empresa.
   Future<List<Postulacion>> listarPostulacionesVacante(String vacanteId);
 
+  /// Cambia el estado de una postulación (entrevista / rechazado / contratado).
+  Future<Postulacion> cambiarEstado(String postulacionId, PostulacionEstado estado);
+
   /// Elimina (cancela) una postulación existente.
   Future<void> cancelarPostulacion(String postulacionId);
 }

@@ -90,6 +90,32 @@ class SocialAuthButton extends StatelessWidget {
   }
 }
 
+class SocialAuthOptions extends StatelessWidget {
+  const SocialAuthOptions({super.key, required this.buttons});
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 280 ||
+            MediaQuery.textScalerOf(context).scale(12) > 16;
+        if (compact) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: buttons,
+          );
+        }
+        return Row(
+          spacing: 8,
+          children: [for (final button in buttons) Expanded(child: button)],
+        );
+      },
+    );
+  }
+}
+
 /// Logo auténtico de Google en 4 colores dibujado vectorialmente.
 class GoogleGLogo extends StatelessWidget {
   final double size;

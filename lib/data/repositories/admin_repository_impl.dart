@@ -17,6 +17,8 @@ class AdminRepositoryImpl implements AdminRepository {
     final totalVacantesActivas = (resumen['total_vacantes_activas'] ?? 0) as int;
     final totalPostulaciones = (resumen['total_postulaciones'] ?? 0) as int;
 
+    final unavailable = <AdminMetricSection>{};
+
     // 2. Sectores demanda
     List<SectorDemanda> sectores = [];
     try {
@@ -25,7 +27,7 @@ class AdminRepositoryImpl implements AdminRepository {
           .map((item) => SectorDemanda.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (_) {
-      // Graceful fallback si la tabla no tiene categorías suficientes
+      unavailable.add(AdminMetricSection.sectors);
     }
 
     // 3. Tiempo de contratación
@@ -35,7 +37,9 @@ class AdminRepositoryImpl implements AdminRepository {
       if (tiempoRaw['tiempo_promedio_dias'] != null) {
         tiempoPromedio = (tiempoRaw['tiempo_promedio_dias'] as num).toDouble();
       }
-    } catch (_) {}
+    } catch (_) {
+      unavailable.add(AdminMetricSection.hiringTime);
+    }
 
     // 4. Efectividad recomendación IA
     double? efectividad;
@@ -44,7 +48,9 @@ class AdminRepositoryImpl implements AdminRepository {
       if (efectividadRaw['efectividad_porcentaje'] != null) {
         efectividad = (efectividadRaw['efectividad_porcentaje'] as num).toDouble();
       }
-    } catch (_) {}
+    } catch (_) {
+      unavailable.add(AdminMetricSection.effectiveness);
+    }
 
     return AdminMetrics(
       totalCandidatos: totalCandidatos,
@@ -53,15 +59,28 @@ class AdminRepositoryImpl implements AdminRepository {
       tiempoPromedioDias: tiempoPromedio,
       efectividadPorcentaje: efectividad,
       sectoresDemanda: sectores,
+      unavailable: Set.unmodifiable(unavailable),
     );
   }
 
   @override
   Future<List<Vacante>> getTodasVacantes() async {
-    final raw = await _api.getList('/vacantes', auth: true, queryParams: {'limit': '50'});
-    return raw
-        .map((e) => VacanteModel.fromJson(e as Map<String, dynamic>).toEntity())
-        .toList();
+    const pageSize = 100;
+    final vacantes = <String, Vacante>{};
+    var offset = 0;
+    while (true) {
+      final page = await _api.getList(
+        '/admin/vacantes',
+        auth: true,
+        queryParams: {'offset': '$offset', 'limit': '$pageSize'},
+      );
+      for (final item in page) {
+        final vacante = VacanteModel.fromJson(item as Map<String, dynamic>).toEntity();
+        vacantes[vacante.id] = vacante;
+      }
+      if (page.length < pageSize) return vacantes.values.toList();
+      offset += page.length;
+    }
   }
 
   @override

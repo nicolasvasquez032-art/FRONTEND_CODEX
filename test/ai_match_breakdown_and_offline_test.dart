@@ -1,3 +1,4 @@
+import 'package:talentmatch/domain/entities/company_vacancies.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,7 +19,14 @@ class _MockVacanteRepo implements VacanteRepository {
   bool throwError = false;
 
   @override
-  Future<List<Vacante>> listarVacantes({String? ubicacion, String? categoria, String? query}) async {
+  Future<CompanyVacancies> listarVacantesEmpresa({
+    VacanteEstado? estado,
+    int offset = 0,
+    int limit = 20,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<List<Vacante>> listarVacantes({String? ubicacion, String? categoria, String? query, int offset = 0, int limit = 20}) async {
     if (throwError) throw Exception('No network');
     return vacantesToReturn;
   }
@@ -41,6 +49,22 @@ class _MockVacanteRepo implements VacanteRepository {
     double? latitud,
     double? longitud,
   }) async => vacantesToReturn.first;
+
+  @override
+  Future<Vacante> actualizarVacante({
+    required String id,
+    required String titulo,
+    required String descripcion,
+    required List<String> requisitos,
+    required String ubicacion,
+    required String categoria,
+    double? salarioMin,
+    double? salarioMax,
+  }) async => vacantesToReturn.first;
+
+  @override
+  Future<Vacante> cambiarEstadoVacante(String id, VacanteEstado estado) async =>
+      vacantesToReturn.first.copyWith(estado: estado);
 
   @override
   Future<void> eliminarVacante(String id) async {}
@@ -66,6 +90,16 @@ class _MockPostulacionRepo implements PostulacionRepository {
       fecha: DateTime.now(),
     );
   }
+
+  @override
+  Future<Postulacion> cambiarEstado(String postulacionId, PostulacionEstado estado) async =>
+      Postulacion(
+        id: postulacionId,
+        candidatoId: 'cand-1',
+        vacanteId: 'vac-1',
+        estado: estado,
+        fecha: DateTime.now(),
+      );
 
   @override
   Future<void> cancelarPostulacion(String postulacionId) async {}
