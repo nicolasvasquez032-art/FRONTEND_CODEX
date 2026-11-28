@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:talentmatch/domain/entities/company_vacancies.dart';
 import 'package:talentmatch/domain/entities/profile.dart';
 import 'package:talentmatch/domain/entities/vacante.dart';
 import 'package:talentmatch/domain/entities/postulacion.dart';
@@ -136,6 +137,84 @@ void main() {
       expect(adminSession.isCandidate, isFalse);
       expect(adminSession.isCompany, isFalse);
       expect(adminSession.isAdmin, isTrue);
+    });
+
+    test('UserSession isEffectivelyPremium y withPremium', () {
+      // Non-const instantiation ensures constructor lines are also counted in LCOV.
+      // ignore: prefer_const_constructors
+      final baseSession = UserSession(
+        userId: 'u-pro',
+        profileId: 'p-pro',
+        role: 'company',
+        email: 'hr@acme.co',
+        isNewUser: true,
+      );
+      expect(baseSession.isEffectivelyPremium, isFalse);
+
+      final proWithoutExpiry = baseSession.withPremium(true, null);
+      expect(proWithoutExpiry.userId, 'u-pro');
+      expect(proWithoutExpiry.profileId, 'p-pro');
+      expect(proWithoutExpiry.role, 'company');
+      expect(proWithoutExpiry.email, 'hr@acme.co');
+      expect(proWithoutExpiry.isNewUser, isTrue);
+      expect(proWithoutExpiry.isPremium, isTrue);
+      expect(proWithoutExpiry.isEffectivelyPremium, isTrue);
+
+      final futureExpiry = DateTime.now().add(const Duration(days: 7));
+      final proFuture = baseSession.withPremium(true, futureExpiry);
+      expect(proFuture.premiumExpiresAt, futureExpiry);
+      expect(proFuture.isEffectivelyPremium, isTrue);
+
+      final pastExpiry = DateTime.now().subtract(const Duration(days: 1));
+      final proExpired = baseSession.withPremium(true, pastExpiry);
+      expect(proExpired.isEffectivelyPremium, isFalse);
+
+      final downgraded = proFuture.withPremium(false, null);
+      expect(downgraded.isPremium, isFalse);
+      expect(downgraded.isEffectivelyPremium, isFalse);
+    });
+
+    test('CompanyVacancies total, active y canPublish', () {
+      // Non-const instantiation ensures constructor lines are counted in LCOV.
+      // ignore: prefer_const_constructors
+      final unlimited = CompanyVacancies(
+        items: const [],
+        counts: const {
+          VacanteEstado.activa: 2,
+          VacanteEstado.pausada: 1,
+          VacanteEstado.cerrada: 3,
+        },
+        totalApplications: 5,
+        averageMatch: 0.85,
+      );
+      expect(unlimited.total, 6);
+      expect(unlimited.active, 2);
+      expect(unlimited.canPublish, isTrue);
+
+      const underLimit = CompanyVacancies(
+        items: [],
+        counts: {VacanteEstado.activa: 2},
+        totalApplications: 2,
+        activeLimit: 3,
+      );
+      expect(underLimit.canPublish, isTrue);
+
+      const atLimit = CompanyVacancies(
+        items: [],
+        counts: {VacanteEstado.activa: 2},
+        totalApplications: 2,
+        activeLimit: 2,
+      );
+      expect(atLimit.canPublish, isFalse);
+
+      const emptyCounts = CompanyVacancies(
+        items: [],
+        counts: {},
+        totalApplications: 0,
+      );
+      expect(emptyCounts.total, 0);
+      expect(emptyCounts.active, 0);
+      expect(emptyCounts.canPublish, isTrue);
     });
   });
 }
